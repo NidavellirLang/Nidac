@@ -15,7 +15,10 @@ class SymbolTreeBuilder(BaseBuilder):
         self.ctx = ctx
         self.symbol_table = SymbolTableManager()
         ctx["symbol_table"] = self.symbol_table
+
+        # Top level symbols, published for the type engine.
         self.symbol_tree = []
+        ctx["symbol_tree"] = self.symbol_tree
 
     def resolve_type(self, type):
         resolved = resolve_type(type)
@@ -38,6 +41,3 @@ class SymbolTreeBuilder(BaseBuilder):
 
         if hasattr(symbol, "type") and isinstance(symbol.type, str):
             symbol.type = self.resolve_type(symbol.type)
-
-    def on_end(self):
-        print("\n".join(map(str, self.symbol_tree)))

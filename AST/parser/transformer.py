@@ -7,6 +7,16 @@ Token = LarkLoader.Token
 Tree = LarkLoader.Tree
 
 
+def number(value):
+    try:
+        return int(value)
+    except ValueError:
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+
 class ASTTranslator(LarkLoader.Transformer):
     def __init__(self, id_alloc=None, source=None, **kwargs):
         super().__init__(**kwargs)
@@ -62,7 +72,14 @@ class ASTTranslator(LarkLoader.Transformer):
         return children[0]
 
     def NUMBER(self, token):
-        return self._create(NumberAST, token, value=int(token))
+        value = number(token)
+        if value is None:
+            raise NidavellirSyntaxError(
+                f"Invalid number literal: {token}",
+                line=self._token_line(token),
+            )
+
+        return self._create(NumberAST, token, value=value)
 
     def STRING(self, token):
         return self._create(StringAST, token, value=str(token))

@@ -8,12 +8,12 @@ from pathlib import Path
 
 
 class SysArgsClass:
-    grammar_path = Path(__file__).parent.parent / "nida_ast" / "parser" / "grammar.lark"
-
     def __init__(self, args=None):
 
         if args is None:
             args = sys.argv[1:]
+
+        self.grammar_path = None
 
         self.grammar = False
 
@@ -209,6 +209,12 @@ class SysArgsClass:
             help="Parser backend (default: standalone)",
         )
 
+        parser.add_argument(
+            "--print-log-source",
+            action="store_true",
+            help="Print log source",
+        )
+
         # Grammar Management
         if args and args[0] == "grammar":
             self.grammar = True
@@ -258,22 +264,6 @@ class SysArgsClass:
 
         self.__dict__.update(vars(parsed))
         self.extra_c_includes = []
-
-    # def add_include_path(self, path: Path | str) -> None:
-    #     path_obj = Path(path).resolve()
-
-    #     if path_obj not in self.include_paths:
-    #         self.include_paths.append(path_obj)
-
-    # def add_c_file(self, path: Path | str) -> None:
-    #     path_obj = Path(path).resolve()
-
-    #     if path_obj not in self.extra_c_files:
-    #         self.extra_c_files.append(path_obj)
-
-    # def add_extra_c_include(self, name: str) -> None:
-    #     if name not in self.extra_c_includes:
-    #         self.extra_c_includes.append(name)
 
 
 SysArgs = SysArgsClass()

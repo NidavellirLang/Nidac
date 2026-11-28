@@ -17,6 +17,11 @@ with plain values; the non-node entries are ignored.
 Processors are plain classes registered per layer. They expose
 ``visit_<NodeType>`` methods, may restrict themselves to a node subset with a
 ``targets`` attribute, and opt into extra arguments through :func:`v_args`.
+Results travel up as namespaced child results. Processors can also derive side
+data of their own and publish it upward: each node hands its children a mutable
+:class:`DerivedData` bucket, and whatever a child writes there is merged into
+the bucket of its parent. Buckets are per node and per namespace, so nested
+scopes and separate processors never mix.
 """
 
 from collections.abc import Mapping
@@ -28,6 +33,7 @@ from .errors import NidavellirInternalError
 __all__ = [
     "Child",
     "ChildResults",
+    "DerivedData",
     "Parent",
     "Traversal",
     "iter_children",
@@ -51,13 +57,19 @@ class Child:
     optional: bool = False
 
 
-def v_args(parent=False, is_child=False, childs=False):
-    """Declare the optional arguments handed to a visit method."""
+def v_args(parent=False, is_child=False, childs=False, derived_data=False):
+    """Declare the optional arguments handed to a visit method.
+
+    ``derived_data`` hands the handler the mutable bucket its children wrote to,
+    so it can both read what they derived and add its own. Handlers that only
+    consume it get a detached copy, leaving the bucket for their parent.
+    """
 
     def decorator(func):
         func.__parent__ = parent
         func.__is_child__ = is_child
         func.__req_children__ = childs
+        func.__derived_data__ = derived_data
         return func
 
     return decorator
@@ -102,6 +114,60 @@ class ChildResults(Mapping):
 
     def __repr__(self):
         return f"ChildResults({self._data!r})"
+
+
+class DerivedData(Mapping):
+    """Mutable bucket processors record derived side data into.
+
+    Each scope in the tree owns one bucket, shared by every node below it until
+    the next scope starts its own. Inside a bucket every namespace (processor)
+    gets its own key/value store, so processors never read each other's data
+    and nested scopes never mix.
+
+    Handlers decorated with ``@v_args(derived_data=True)`` receive the live view
+    of their own namespace: they read what their children recorded by attribute
+    access (``derived.returned``) and append their own findings with
+    :meth:`accumulate`, which their parent then sees.
+    """
+
+    __slots__ = ("_namespaces", "_namespace")
+
+    def __init__(self, namespaces=None, namespace=None):
+        self._namespaces = {} if namespaces is None else namespaces
+        self._namespace = namespace
+
+    def for_namespace(self, namespace):
+        """A live view of ``namespace``'s store inside this bucket."""
+
+        self._namespaces.setdefault(namespace, {})
+
+        return DerivedData(self._namespaces, namespace)
+
+    def accumulate(self, name, *values):
+        """Append values under ``name``, creating the list on first write."""
+
+        self._store().setdefault(name, []).extend(values)
+
+    def _store(self):
+        return self._namespaces.setdefault(self._namespace, {})
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        return self._store().setdefault(name, [])
+
+    def __getitem__(self, namespace):
+        return self._namespaces[namespace]
+
+    def __iter__(self):
+        return iter(self._namespaces)
+
+    def __len__(self):
+        return len(self._namespaces)
+
+    def __repr__(self):
+        return f"DerivedData({self._namespaces!r})"
 
 
 def _child_spec(spec):
@@ -162,11 +228,18 @@ class Traversal:
     """
 
     PROCESSORS = ()
-    __slots__ = ("ctx", "processors")
+
+    #: Layers whose nodes reference each other (back references, cycles) set
+    #: this so every node is handed to the processors once.
+    VISIT_ONCE = False
+
+    __slots__ = ("ctx", "processors", "bucket", "seen")
 
     def __init__(self, ctx=None, processors=None):
         self.ctx = ctx
         self.processors = []
+        self.bucket = DerivedData({})
+        self.seen = set() if self.VISIT_ONCE else None
 
         self.init_processors(
             self.PROCESSORS if processors is None else processors,
@@ -238,7 +311,20 @@ class Traversal:
 
         return matching
 
-    def func_caller(self, fn, parent, is_child, children_response, *args):
+    def requires_derived(self, fn):
+        return getattr(fn, "__derived_data__", False)
+
+    def derived_for(self, fn, namespace):
+        """The namespace-scoped bucket handed to ``fn``."""
+
+        if not self.requires_derived(fn):
+            return None
+
+        return self.bucket.for_namespace(namespace)
+
+    def func_caller(
+        self, fn, parent, is_child, children_response, derived_data, *args
+    ):
         func = getattr(fn, "__func__", fn)
         kw = {}
 
@@ -250,6 +336,9 @@ class Traversal:
 
         if getattr(func, "__req_children__", False):
             kw["childs"] = children_response
+
+        if getattr(func, "__derived_data__", False):
+            kw["derived"] = derived_data
 
         return fn(*args, **kw)
 
@@ -265,6 +354,7 @@ class Traversal:
                 result = [
                     self.visit(item, parent, True, required_namespaces)
                     for item in child
+                    if item is not None
                 ]
             else:
                 result = self.visit(child, parent, True, required_namespaces)
@@ -309,12 +399,25 @@ class Traversal:
     # ------------------------------------------------------------------
 
     def visit(self, node, parent=None, is_child=False, required_namespaces=None):
+        if self.seen is not None:
+            node_id = id(node)
+
+            if node_id in self.seen:
+                return {}
+
+            self.seen.add(node_id)
+
         current = Parent(node, parent)
 
         scoped = self.is_scope(node)
+        enclosing = self.bucket
 
         if scoped:
             self.on_enter_scope(node)
+
+            # A scope opens its own bucket; everything until the matching exit
+            # writes there, so nested scopes never mix.
+            self.bucket = DerivedData({})
 
         try:
             matching = self.get_matching_processors(node)
@@ -388,7 +491,12 @@ class Traversal:
                         )
 
                     specific_res = self.func_caller(
-                        specific, parent, is_child, specific_children, node
+                        specific,
+                        parent,
+                        is_child,
+                        specific_children,
+                        self.derived_for(specific, namespace),
+                        node,
                     )
 
                 if generic is not None:
@@ -401,7 +509,12 @@ class Traversal:
                         )
 
                     generic_result = self.func_caller(
-                        generic, parent, is_child, generic_children, node
+                        generic,
+                        parent,
+                        is_child,
+                        generic_children,
+                        self.derived_for(generic, namespace),
+                        node,
                     )
 
                     if specific is None:
@@ -415,6 +528,8 @@ class Traversal:
         finally:
             if scoped:
                 self.on_exit_scope(node)
+
+            self.bucket = enclosing
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -438,6 +553,30 @@ class Traversal:
 
     def on_end(self):
         self.call_processor_fn("on_end")
+
+    def walk(self, node, required_namespaces=None):
+        """Traverse ``node`` as a root, in a bucket and a history of its own.
+
+        Used by callers that drive one node at a time instead of a whole tree,
+        for instance an engine processing symbols on demand. The running state
+        of an enclosing :meth:`run` is put back untouched.
+        """
+
+        seen = self.seen
+        bucket = self.bucket
+
+        if seen is not None:
+            self.seen = set()
+
+        self.bucket = DerivedData({})
+
+        try:
+            self.visit(node, None, False, required_namespaces)
+
+            return self.bucket
+        finally:
+            self.seen = seen
+            self.bucket = bucket
 
     def run(self, nodes):
         self.on_start()

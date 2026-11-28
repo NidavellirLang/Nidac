@@ -3,8 +3,7 @@ from pathlib import Path
 from AST import Parser
 from semantic import Visitor
 from import_systems import ImportSystem
-
-# from type_systems.main import TypeSystem
+from type_systems import TypeSystem
 from HIR import IRProcessor
 from LIR import IRLowerer
 from backend.C import C_Gen
@@ -127,16 +126,18 @@ class Nidac:
         self.visitor = Visitor(self.ctx)
         self.visitor.run(self.asts)
 
+        self.symbol_table = self.ctx.get("symbol_table")
+        self.symbol_tree = self.ctx.get("symbol_tree", [])
+
         if SysArgs.dump_ast_after_semantic:
             print("===== AST (after semantic analysis) =====")
             print("\n".join(map(str, self.asts)))
 
     def type_def(self):
-        return
-        if not self.symbol_tree:
+        if self.symbol_table is None:
             self.analyze()
 
-        # TypeSystem(self.symbol_tree)
+        TypeSystem(self.symbol_tree, self.ctx)
 
     # ------------------------------------------------------------------
     # Middleend

@@ -3,8 +3,9 @@ from utils import SysArgs
 
 
 class TypeSystem:
-    def __init__(self, symbol_tree, optimization=False):
+    def __init__(self, symbol_tree, ctx=None, optimization=False):
         self.symbol_tree = symbol_tree
+        self.ctx = ctx
 
         self.type_def()
 
@@ -12,13 +13,12 @@ class TypeSystem:
             self.optimize()
 
     def type_def(self):
-        self.tde = AutoTypeDefEngine(self.symbol_tree)
+        self.tde = AutoTypeDefEngine(self.symbol_tree, ctx=self.ctx)
         self.tde.run()
 
         if SysArgs.dump_type_engine:
-            print(self.symbol_tree)
-
-        # raise Exception(self.ast_tree)
+            print("===== SYMBOL TREE =====")
+            print("\n".join(map(str, self.symbol_tree)))
 
     def optimize(self):
         raise NotImplementedError

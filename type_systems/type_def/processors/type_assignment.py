@@ -1,0 +1,30 @@
+from semantic.symbol_types import *
+from utils.errors import *
+from utils.traversal import v_args
+from ...types import *
+
+from .base import BaseProcessor
+
+
+class TypeAssignments(BaseProcessor):
+    __only_namespace__ = True
+    targets = (NumberSymbol, StringSymbol, BooleanSymbol)
+
+    @v_args(parent=True)
+    def visit_NumberSymbol(self, node, parent):
+        if isinstance(parent, AssignSymbol):
+            type = parent.type
+            if isinstance(type, (IntType, FloatType)):
+                node.type = type
+                return
+
+        number = node.value
+        if isinstance(number, int):
+            node.type = IntType()
+        elif isinstance(number, float):
+            node.type = FloatType()
+        else:
+            raise NidavellirTypeError("Invalid number type")
+
+    def visit_StringSymbol(self, node):
+        node.type = StringType()

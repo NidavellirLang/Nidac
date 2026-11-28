@@ -20,15 +20,26 @@ class StatementBuilder(BaseBuilder):
 
         return self.symbol_table.lookup_assignment_name(ast.target.name)
 
-    @v_args(childs=True)
-    def visit_FunctionAST(self, ast, childs=None):
+    @v_args(childs=True, derived_data=True)
+    def visit_FunctionAST(self, ast, childs=None, derived=None):
         name = ast.name.name
         symbol = self.create(FunctionSymbol, ast, **childs)
+
+        for returned in derived.returned:
+            symbol.returned.append(returned)
+
         self.symbol_table.define_func_name(name, symbol)
         return symbol
 
     def visit_PassAST(self, ast):
         return self.create(PassSymbol, ast)
+
+    @v_args(childs=True, derived_data=True)
+    def visit_ReturnAST(self, ast, childs, derived=None):
+        symbol = self.create(ReturnSymbol, ast, **childs)
+        derived.accumulate("returned", symbol)
+
+        return symbol
 
     @v_args(childs=True)
     def visit_DeclareAST(self, node, childs=None):

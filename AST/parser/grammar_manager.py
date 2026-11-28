@@ -15,6 +15,10 @@ class GrammarManager:
 
     def __init__(self):
         self.grammar_path = SysArgs.grammar_path
+        if self.grammar_path is None:
+            self.grammar_path = (
+                Path(__file__).parent / "grammar.lark"
+            )  # default fallback
 
     def remove_standalone(self):
         if not self.standalone_path.exists():

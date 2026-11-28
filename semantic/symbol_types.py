@@ -9,6 +9,8 @@ from dataclasses import dataclass, fields as dc_fields, field as dc_field, is_da
 from AST.base import AST, IntrinsicAST
 from typing import TYPE_CHECKING
 
+from utils.traversal import Child
+
 if TYPE_CHECKING:
     from .before_type_engine.symbol_tree.symbol_table import Scope
 
@@ -43,12 +45,6 @@ class TrackedList(list):
     def __setitem__(self, key, value):
         self._log("SETITEM", key, value)
         super().__setitem__(key, value)
-
-
-@dataclass(frozen=True, slots=True)
-class Child:
-    name: str
-    optional: bool = False
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -334,7 +330,7 @@ class FunctionSymbol(Symbol):
 class ReturnSymbol(Symbol):
     __children__ = (Child("value", optional=True),)
 
-    value: Symbol | None
+    value: Symbol | None = None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
