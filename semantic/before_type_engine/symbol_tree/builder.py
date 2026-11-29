@@ -2,7 +2,7 @@ from .symbol_table import Scope, SymbolTableManager
 from ...symbol_types import *
 from ..helpers import vc_args, v_args
 from .builders.base import BaseBuilder
-from type_systems.types import resolve_type, ClassType
+from language.types import resolve_type, ClassType
 from utils.errors import *
 from AST.base import *
 

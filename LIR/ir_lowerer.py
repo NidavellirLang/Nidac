@@ -1,6 +1,6 @@
 from HIR.irs import *
 from .lirs import *
-from type_systems.types import *
+from language.types import *
 from .operator_rules import *
 
 

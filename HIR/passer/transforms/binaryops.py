@@ -1,7 +1,7 @@
 from ..transformer import IRTransform
 from ...irs import *
 from utils.errors import *
-from type_systems.types import *
+from language.types import *
 
 
 # STR_OPS = {

@@ -1,6 +1,6 @@
 from .irs import *
 from AST.base import *
-from type_systems.types import ClassType, Type, resolve_type
+from language.types import ClassType, Type, resolve_type
 from utils.errors import *
 from semantic.symbol_types import *
 

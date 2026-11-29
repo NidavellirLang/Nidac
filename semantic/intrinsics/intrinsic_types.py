@@ -1,4 +1,4 @@
-from type_systems.types import *
+from language.types import *
 
 
 class IntrinsicType:

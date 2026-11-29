@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field as dc_field
-from type_systems.types import *
+from language.types import *
 from typing import Any, ClassVar
 
 from utils.tree_utils import TreeReprMixin, _paint, _YELLOW

@@ -4,6 +4,7 @@ from dataclasses import dataclass, fields, field
 from utils.errors import Line
 from utils.tree_utils import TreeReprMixin, _paint, _CYAN, _MAGENTA
 
+from language import BinaryOp, UnaryOp
 
 from typing import Any
 
@@ -225,7 +226,7 @@ class BinaryOpAST(ExprAST):
     __children__ = ("left", "right")
 
     left: ExprAST
-    op: str
+    op: BinaryOp
     right: ExprAST
 
 
@@ -238,7 +239,7 @@ class BooleanAST(ExprAST):
 class UnaryOpAST(ExprAST):
     __children__ = ("right",)
 
-    op: str
+    op: UnaryOp
     right: ExprAST
 
 

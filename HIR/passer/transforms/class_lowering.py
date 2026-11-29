@@ -6,7 +6,7 @@ from semantic.symbol_types import (
     IdentifierSymbol,
     VariableSymbol,
 )
-from type_systems.types import BoundMethodType
+from language.types import BoundMethodType
 
 
 class ClassLowering(IRTransform):

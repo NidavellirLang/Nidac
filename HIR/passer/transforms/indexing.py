@@ -1,7 +1,7 @@
 from ..transformer import IRTransform
 from ...irs import *
 from utils.errors import NidavellirNotImplementedError
-from type_systems.types import StringType
+from language.types import StringType
 
 
 class IndexPasser(IRTransform):

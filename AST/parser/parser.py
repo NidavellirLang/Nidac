@@ -21,6 +21,8 @@ class Parser:
             raise ValueError("Source code cannot be empty")
 
         self.grammar_path = SysArgs.grammar_path
+        if self.grammar_path is None:
+            self.grammar_path = Path(__file__).parent / "grammar.lark"
 
         self.source_code = source_code
         self.ctx = ctx

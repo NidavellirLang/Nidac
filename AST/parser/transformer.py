@@ -2,6 +2,7 @@ from .lark_loader import LarkLoader
 from ..base import *
 from .parse_nodes import *
 from utils.errors import *
+from language import BinaryOp, UnaryOp
 
 Token = LarkLoader.Token
 Tree = LarkLoader.Tree
@@ -60,6 +61,25 @@ class ASTTranslator(LarkLoader.Transformer):
             col_start=start_line.col_start,
             col_end=end_line.col_end,
         )
+
+    # ---------------------
+    # ----- BinaryOps -----
+    # ---------------------
+
+    def ADD(self, _):
+        return BinaryOp.ADD
+
+    def SUB(self, _):
+        return BinaryOp.SUB
+
+    def MUL(self, _):
+        return BinaryOp.MUL
+
+    def DIV(self, _):
+        return BinaryOp.DIV
+
+    def MOD(self, _):
+        return BinaryOp.MOD
 
     # ---------------------
     # ----- Transforms ----
@@ -282,13 +302,18 @@ class ASTTranslator(LarkLoader.Transformer):
 
     def _binary_op(self, children):
         left, op, right = children
+        if not isinstance(op, BinaryOp):
+            raise NidavellirSyntaxError(
+                "Invalid binary operator", self._span_line(left, right)
+            )
+
         return self._create(
             BinaryOpAST,
             left,
             right,
             left=left,
             right=right,
-            op=str(op),
+            op=op,
         )
 
     def or_expr(self, children):
@@ -315,12 +340,15 @@ class ASTTranslator(LarkLoader.Transformer):
 
     def unary_op(self, children):
         op, left = children
+        if not isinstance(op, BinaryOp):
+            raise NidavellirSyntaxError("Invalid binary operator", self._get_line(left))
+
         return self._create(
             UnaryOpAST,
             op,
             left,
             right=left,
-            op=str(op),
+            op=op,
         )
 
     def logical_not(self, children):
@@ -445,6 +473,7 @@ class ASTTranslator(LarkLoader.Transformer):
             type = None
         elif len(children) == 3:
             type_node, target, value = children
+            raise Exception(type_node)
             type = type_node.value
         else:
             line = self._get_line(children[0]) if children else None

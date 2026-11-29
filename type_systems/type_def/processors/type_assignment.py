@@ -1,7 +1,9 @@
 from semantic.symbol_types import *
 from utils.errors import *
 from utils.traversal import v_args
-from ...types import *
+
+from language.types import *
+from language import BinaryOp
 
 from .base import BaseProcessor
 

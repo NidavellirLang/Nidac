@@ -127,7 +127,10 @@ func_args: typed_name ("," typed_name)* [","]
 
 typed_name: [type_spec] param_name
 
-type_spec: type_name MUL*
+?type_spec: type_name MUL* -> named_type
+    | "fn" type_spec "(" [type_params] ")" -> function_type
+
+type_params: type_spec ("," type_spec)*
 
 class_def: "class" class_name ":" suite
 

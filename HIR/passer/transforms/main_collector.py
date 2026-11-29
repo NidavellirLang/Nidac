@@ -1,4 +1,4 @@
-from type_systems.types import IntType
+from language.types import IntType
 
 from ..transformer import IRTransform, PassContractError
 from ...irs import (

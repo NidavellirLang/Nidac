@@ -1,6 +1,6 @@
 from ..transformer import IRTransform
 from ...irs import *
-from type_systems.types import BoundMethodType, ClassType, FuncPtrType, NoneType
+from language.types import BoundMethodType, ClassType, FuncPtrType, NoneType
 
 
 class BoundMethods(IRTransform):
@@ -46,7 +46,9 @@ class BoundMethods(IRTransform):
             self.changed = True
             return ir
 
-        if isinstance(ir, (FunctionIR, ReturnIR, ParameterIR, VariableIR, IdentifierIR)):
+        if isinstance(
+            ir, (FunctionIR, ReturnIR, ParameterIR, VariableIR, IdentifierIR)
+        ):
             if isinstance(ir.type, BoundMethodType):
                 self.create_bound_reqs()
                 ir.type = self.struct_type
