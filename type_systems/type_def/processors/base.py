@@ -13,3 +13,12 @@ class BaseProcessor:
 
     def __init__(self, ctx):
         self.ctx = ctx
+
+    def check_user_defined(self, type):
+        if type is None:
+            return False
+
+        if type.is_user_defined:
+            return True
+
+        return False

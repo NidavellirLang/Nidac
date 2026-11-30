@@ -29,7 +29,6 @@ from dataclasses import dataclass, is_dataclass
 
 from .errors import NidavellirInternalError
 
-
 __all__ = [
     "Child",
     "ChildResults",
@@ -216,7 +215,9 @@ def iter_children(node):
             yield name, value
             continue
 
-        raise TypeError(f"Invalid child field: {type(node).__name__}.{name}")
+        raise TypeError(
+            f"Invalid child field: {type(node).__name__}.{name}, {getattr(node, name)}"
+        )
 
 
 class Traversal:
@@ -322,9 +323,7 @@ class Traversal:
 
         return self.bucket.for_namespace(namespace)
 
-    def func_caller(
-        self, fn, parent, is_child, children_response, derived_data, *args
-    ):
+    def func_caller(self, fn, parent, is_child, children_response, derived_data, *args):
         func = getattr(fn, "__func__", fn)
         kw = {}
 

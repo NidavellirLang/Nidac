@@ -14,8 +14,8 @@ class TypeAssignments(BaseProcessor):
 
     @v_args(parent=True)
     def visit_NumberSymbol(self, node, parent):
-        if isinstance(parent, AssignSymbol):
-            type = parent.type
+        if isinstance(parent.this, AssignSymbol):
+            type = parent.this.type
             if isinstance(type, (IntType, FloatType)):
                 node.type = type
                 return

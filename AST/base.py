@@ -8,7 +8,7 @@ from language import BinaryOp, UnaryOp
 
 from typing import Any
 
-from utils.traversal import Child  # noqa: F401  (part of the AST node DSL)
+from utils.traversal import Child
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -39,6 +39,34 @@ class AST(TreeReprMixin):
 @dataclass(slots=True, repr=False, kw_only=True)
 class StmtAST(AST):
     pass
+
+
+# ---------------------
+# ------ Types -------
+# ---------------------
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class TypeAST(AST):
+    pass
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class NamedTypeAST(TypeAST):
+    """`name`, `name*`, `name**`, ... — pointer depth in `pointers`."""
+
+    name: str
+    pointers: int = 0
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class FuncTypeAST(TypeAST):
+    """`fn ret(a, b)` — `ret` is a TypeAST, `params` is a list of TypeAST."""
+
+    __children__ = ("ret", "params")
+
+    ret: TypeAST
+    params: list = field(default_factory=list)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -89,7 +117,7 @@ class AssignAST(StmtAST):
 
     target: IdentifierAST | FieldAccessAST
     value: ExprAST
-    type: str | None
+    type: TypeAST | None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -98,7 +126,7 @@ class DefinitionAST(StmtAST):
 
     target: IdentifierAST
     value: ExprAST
-    type: str
+    type: TypeAST
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -106,7 +134,7 @@ class DeclareAST(StmtAST):
     __children__ = ("target",)
 
     target: IdentifierAST | FieldAccessAST
-    type: str | None
+    type: TypeAST | None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -141,7 +169,7 @@ class FunctionAST(StmtAST):
     name: IdentifierAST
     args: list
     body: list
-    type: str = None
+    type: TypeAST | None = None
     decorators: list = field(default_factory=list)
 
 

@@ -177,9 +177,38 @@ class ASTTranslator(LarkLoader.Transformer):
             line=self._token_line(token),
         )
 
+    def type_name(self, children):
+        return children[0]
+
+    def named_type(self, children):
+        name, *pointers = children
+        return self._create(
+            NamedTypeAST,
+            name,
+            name=str(name),
+            pointers=len(pointers),
+        )
+
+    def function_type(self, children):
+        ret = params = None
+        if len(children) == 1:
+            ret = children[0]
+        elif len(children) == 2:
+            ret, params = children
+        else:
+            raise NidavellirSyntaxError(
+                "Invalid function type", self._get_line(children[0])
+            )
+
+        return self._create(
+            FuncTypeAST,
+            ret,
+            ret=ret,
+            params=list(params.children) if params is not None else [],
+        )
+
     def type_spec(self, children):
-        type = children[0].children[0]
-        return Type(value=str(type), line=self._line(type))
+        return children[0]
 
     def func_args(self, children):
         return FuncArgs(list(children))
@@ -208,7 +237,7 @@ class ASTTranslator(LarkLoader.Transformer):
                     type or identifier,
                     identifier,
                     target=identifier,
-                    type=type.value if type is not None else None,
+                    type=type,
                 )
             )
 
@@ -218,7 +247,7 @@ class ASTTranslator(LarkLoader.Transformer):
         return Body(children)
 
     def for_stmt(self, children):
-        if isinstance(children[0], Type):
+        if isinstance(children[0], TypeAST):
             type, target, _, source, body = children
         else:
             target, _, source, body = children
@@ -228,7 +257,7 @@ class ASTTranslator(LarkLoader.Transformer):
             DeclareAST,
             target,
             target=target,
-            type=type.value if type is not None else None,
+            type=type,
         )
 
         return self._create(
@@ -411,7 +440,7 @@ class ASTTranslator(LarkLoader.Transformer):
                 args = child.values
             elif isinstance(child, IdentifierAST):
                 name = child
-            elif isinstance(child, Type):
+            elif isinstance(child, TypeAST):
                 return_type = child
             elif isinstance(child, Body):
                 body = child.body
@@ -431,7 +460,7 @@ class ASTTranslator(LarkLoader.Transformer):
             name=name,
             body=body,
             args=args,
-            type=return_type.value if return_type is not None else None,
+            type=return_type,
         )
 
     def attr_access(self, children):
@@ -460,7 +489,7 @@ class ASTTranslator(LarkLoader.Transformer):
             DeclareAST,
             type,
             name,
-            type=type.value,
+            type=type,
             target=name,
         )
 
@@ -472,9 +501,7 @@ class ASTTranslator(LarkLoader.Transformer):
             target, value = children
             type = None
         elif len(children) == 3:
-            type_node, target, value = children
-            raise Exception(type_node)
-            type = type_node.value
+            type, target, value = children
         else:
             line = self._get_line(children[0]) if children else None
             raise NidavellirSyntaxError(

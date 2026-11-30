@@ -1,6 +1,7 @@
 from ..transformer import IRTransform
 from ...irs import *
-from language.types import BoundMethodType, ClassType, FuncPtrType, NoneType
+
+# from language.types import BoundMethodType, ClassType, FuncPtrType, NoneType
 
 
 class BoundMethods(IRTransform):

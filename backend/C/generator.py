@@ -2,7 +2,8 @@ from HIR.irs import *
 from LIR.lirs import *
 from .c_nodes import *
 from .c_types import *
-from language.types import ClassType, FuncPtrType, NoneType, RefType
+
+# from language.types import ClassType, FuncPtrType, NoneType, RefType
 
 
 class CExprTranslator:

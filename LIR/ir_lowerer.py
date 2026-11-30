@@ -156,7 +156,7 @@ class IRLowerer:
     def process_VariableIR(self, hir):
         name = hir.name
         try:
-            type_str = self.str_of(hir)
+            type_str = self.type_of(hir)
         except:
             raise Exception(hir.type)
 
@@ -189,8 +189,7 @@ class IRLowerer:
                 raise Exception(f"Invalid number type: {hir.type}")
 
         const_id = self.get_value_id()
-        type_str = self.type_to_str(types)
-        const_lir = ConstLIR(const_id, type_str, val)
+        const_lir = ConstLIR(const_id, types, val)
         self.blocks.emit(const_lir)
 
         return const_lir
@@ -215,9 +214,22 @@ class IRLowerer:
     def process_AssignIR(self, hir):
         lirs = LIRs()
 
-        target = hir.target
+        typ = self.type_of(hir)
+
+        value_lirs = self.process(hir.value)
+        value_id = self.get_current_value_id()
+
+        as_lir = self._store_target(hir.target, typ, value_id)
+
+        lirs.append(value_lirs)
+        lirs.append(as_lir)
+        return lirs
+
+    def process_DeclareIR(self, hir):
+        lirs = LIRs()
+
+        typ = self.type_of(hir)
         value = hir.value
-        type_str = self.str_of(hir)
 
         is_no_value = isinstance(value, NoneIR) and value.air
 
@@ -228,40 +240,14 @@ class IRLowerer:
             value_lirs = self.process(value)
             value_id = self.get_current_value_id()
 
-        if isinstance(target, FieldAccessIR):
-            if is_no_value:
-                raise ValueError("Cannot assign to member without value")
+        target = hir.target
+        if not isinstance(target, IdentifierIR):
+            raise TypeError(f"Unsupported declaration target: {type(target).__name__}")
 
-            self.process(target.target)
-            base_id = self.get_current_value_id()
-
-            member_type = self.type_str_of(
-                self.type_of(target),
-                type_str,
-            )
-
-            as_lir = FieldStoreLIR(
-                self.get_value_id(),
-                base_id,
-                target.field,
-                member_type,
-                value_id,
-            )
-
-        elif isinstance(target, IdentifierIR):
-            if hir.re_assign:
-                as_lir = StoreLIR(
-                    target.name,
-                    type_str,
-                    value_id,
-                )
-            elif is_no_value:
-                as_lir = DeclareOnlyLIR(target.name, type_str)
-            else:
-                as_lir = DeclareLIR(target.name, type_str, value_id)
-
+        if is_no_value:
+            as_lir = DeclareOnlyLIR(target.name, typ)
         else:
-            raise TypeError(f"Unsupported assignment target: {type(target).__name__}")
+            as_lir = DeclareLIR(target.name, typ, value_id)
 
         self.blocks.emit(as_lir)
 
@@ -270,6 +256,28 @@ class IRLowerer:
 
         lirs.append(as_lir)
         return lirs
+
+    def _store_target(self, target, typ, value_id):
+        if isinstance(target, FieldAccessIR):
+            self.process(target.target)
+            base_id = self.get_current_value_id()
+
+            member_type = self.type_of(target) or typ
+
+            as_lir = FieldStoreLIR(
+                self.get_value_id(),
+                base_id,
+                target.field,
+                member_type,
+                value_id,
+            )
+        elif isinstance(target, IdentifierIR):
+            as_lir = StoreLIR(target.name, typ, value_id)
+        else:
+            raise TypeError(f"Unsupported assignment target: {type(target).__name__}")
+
+        self.blocks.emit(as_lir)
+        return as_lir
 
     def _base_of(self, lirs):
         """The variable the last load in 'lirs' read from."""
@@ -290,10 +298,10 @@ class IRLowerer:
 
         for arg in args:
             value_id = self.get_value_id()
-            type_str = self.str_of(arg)
+            typ = self.type_of(arg)
 
-            args_lir.append(ArgLIR(value_id, type_str))
-            arg_loads.append(LoadLIR(arg.name, value_id, type_str))
+            args_lir.append(ArgLIR(value_id, typ))
+            arg_loads.append(LoadLIR(arg.name, value_id, typ))
 
         return args_lir, arg_loads
 
@@ -303,10 +311,8 @@ class IRLowerer:
         name = hir.name
         args = hir.args
         is_static = hir.is_static
-        try:
-            type_str = self.str_of(hir)
-        except:
-            raise Exception(hir)
+        typ = self.type_of(hir)
+
         body = hir.body
 
         prev_blocks = self.blocks
@@ -332,38 +338,10 @@ class IRLowerer:
         self.blocks = prev_blocks
         self.exit_value_scope()
 
-        return FunctionLIR(name, args_lir, type_str, fn_blocks, is_static)
+        return FunctionLIR(name, args_lir, typ, fn_blocks, is_static)
 
     def process_GroupIR(self, hir):
         return self.process(hir.expr)
-
-    def process_ListLiteralIR(self, hir):
-        lirs = LIRs()
-
-        lirs.append(self._runtime_call("Nida_list_new", [], "Nida_List *"))
-
-        tmp_name = f"__nida_list_{hir.element_list_id}"
-
-        declare_lir = DeclareLIR(tmp_name, "Nida_List *", self.get_current_value_id())
-        self.blocks.emit(declare_lir)
-        lirs.append(declare_lir)
-
-        for element in hir.elements:
-            lirs.append(self.process(element))
-
-            lirs.append(
-                self._runtime_call(
-                    "Nida_list_append",
-                    [tmp_name, self.get_current_value_id()],
-                    "void",
-                )
-            )
-
-        load_lir = LoadLIR(self.get_value_id(), tmp_name, "Nida_List *")
-        self.blocks.emit(load_lir)
-        lirs.append(load_lir)
-
-        return lirs
 
     def _runtime_call(self, func_name, arg_ids, return_type):
         """Emit a direct C runtime call; the value id only exists when it returns."""
@@ -388,10 +366,7 @@ class IRLowerer:
                 lirs.append(self.process(arg))
                 arg_ids.append(self.get_current_value_id())
 
-            return_type = self.type_str_of(self.type_of(hir), "None")
-
-            if isinstance(self.type_of(hir), NoneType) or return_type == "None":
-                return_type = "void"
+            return_type = self.type_of(self.type_of(hir))
 
             lirs.append(self._runtime_call(hir.target, arg_ids, return_type))
             return lirs
@@ -420,7 +395,7 @@ class IRLowerer:
             lirs.append(self.process(arg))
             arg_ids.append(self.get_current_value_id())
 
-        type_str = self.str_of(hir)
+        type_str = self.type_of(hir)
         is_not_return = (
             isinstance(self.type_of(hir), NoneType) or self.type_of(hir) is None
         )
@@ -444,25 +419,6 @@ class IRLowerer:
         lirs.append(call_lir)
         return lirs
 
-    def _coerce_numeric(self, value_id, source_type, target_type):
-        if source_type is None or target_type is None:
-            return value_id
-
-        if type(source_type) is type(target_type):
-            return value_id
-
-        if not isinstance(source_type, NumberType):
-            return value_id
-
-        if not isinstance(target_type, NumberType):
-            return value_id
-
-        cast_id = self.get_value_id()
-        cast_lir = CastLIR(cast_id, self.type_to_str(target_type), value_id)
-        self.blocks.emit(cast_lir)
-
-        return cast_id
-
     def _op_to_lir(self, typex, left_id, right_id, op):
         rule = INT_OPS.get(op)
 
@@ -470,7 +426,7 @@ class IRLowerer:
             raise Exception(f"Unsupported operator: {typex} {op}")
 
         result_id = self.get_value_id()
-        result_type = rule.result_type or self.type_to_str(typex)
+        result_type = rule.result_type or typex
 
         return rule.instruction(
             result_id,
@@ -492,13 +448,6 @@ class IRLowerer:
 
         right_lir = self.process(right)
         right_id = self.get_current_value_id()
-
-        left_type = self.type_of(left)
-        right_type = self.type_of(right)
-
-        if op == "/" and isinstance(result_type, FloatType):
-            left_id = self._coerce_numeric(left_id, left_type, result_type)
-            right_id = self._coerce_numeric(right_id, right_type, result_type)
 
         op_lir = self._op_to_lir(
             result_type,
@@ -607,13 +556,12 @@ class IRLowerer:
     def process_ForIR(self, hir):
         # The First block
         target = hir.target.target
-        target_reassign = hir.target.re_assign
         source = hir.source
 
         if not isinstance(source, RangeIR):
             raise NotImplementedError("Only range-based for loops are supported")
 
-        target_type = self.type_to_str(hir.target.type or source.end.type)
+        target_type = hir.target.type or source.end.type
         hir.target.type = source.end.type
 
         source.start.type = hir.target.type
@@ -625,12 +573,7 @@ class IRLowerer:
         merge_block = self.blocks.create_block()
 
         self.process(source.start)
-        if target_reassign:
-            self.blocks.emit(StoreLIR(target, target_type, self.get_current_value_id()))
-        else:
-            self.blocks.emit(
-                DeclareLIR(target, target_type, self.get_current_value_id())
-            )
+        self.blocks.emit(DeclareLIR(target, target_type, self.get_current_value_id()))
         self.blocks.jump(condition_block)
 
         # The condition block
@@ -708,7 +651,7 @@ class IRLowerer:
     def process_DefinitionIR(self, hir):
         target = hir.target
         value = hir.value
-        type_str = self.str_of(hir)
+        type_str = self.type_of(hir)
 
         init_fn = hir.initializer
 
@@ -722,12 +665,10 @@ class IRLowerer:
         fields = []
         # raise Exception(hir)
         for name, field_type, _ in hir.class_fields:
-            try:
-                self.type_to_str(field_type)
-            except:
-                raise Exception(hir)
+            if not isinstance(field_type, Type):
+                raise Exception(f"Invalid struct field type: {field_type}")
 
-            fields.append(FieldDeclLIR(name, self.type_to_str(field_type)))
+            fields.append(FieldDeclLIR(name, field_type))
 
         struct_lir = StructLIR(hir.name, fields)
 
@@ -742,9 +683,7 @@ class IRLowerer:
         return struct_lir
 
     def process_NewIR(self, hir):
-        new_lir = NewLIR(
-            self.get_value_id(), hir.class_name, self.type_to_str(self.type_of(hir))
-        )
+        new_lir = NewLIR(self.get_value_id(), hir.class_name, self.type_of(hir))
         self.blocks.emit(new_lir)
 
         return new_lir
@@ -766,7 +705,7 @@ class IRLowerer:
 
         lir = instruction(
             self.get_value_id(),
-            self.str_of(hir),
+            self.type_of(hir),
             value_id,
         )
 
@@ -781,7 +720,7 @@ class IRLowerer:
     def process_FieldAccessIR(self, hir):
         target_lir = self.process(hir.target)
         target_id = self.get_current_value_id()
-        type_str = self.str_of(hir)
+        type_str = self.type_of(hir)
 
         result_id = self.get_value_id()
         lir = FieldAccessLIR(result_id, target_id, hir.field, type_str)
@@ -836,35 +775,17 @@ class IRLowerer:
         # Structs come first: a function may use the type they define.
         return [*self.globals, *structs, *self.lir]
 
-    def type_str_of(self, type_val, fallback=None):
-        if type_val is None:
-            return fallback
-
-        if isinstance(type_val, Type):
-            return self.type_to_str(type_val)
-
-        resolved = resolve_type(type_val)
-
-        if resolved is not None:
-            return str(resolved)
-
-        if isinstance(type_val, str) and type_val in self.class_names:
-            return str(ClassType(type_val))
-
-        return str(type_val)
-
     def type_to_str(self, type_val):
-        if isinstance(type_val, (RefType, FuncPtrType)):
-            return type_val
+        if type_val is None:
+            return None
 
         if isinstance(type_val, Type):
-            return str(type_val)
+            return type_val
 
         raise Exception(f"Invalid type: {type_val}, {type(type_val)}")
 
     def str_of(self, hir):
-        type = self.type_of(hir)
-        return self.type_to_str(type)
+        return self.type_of(hir)
 
     def type_of(self, hir):
         type_val = getattr(hir, "type", None)
@@ -872,15 +793,7 @@ class IRLowerer:
         if type_val is None or isinstance(type_val, Type):
             return type_val
 
-        if isinstance(type_val, FuncRefType):
-            return type_val
+        # if isinstance(type_val, str) and type_val in self.class_names:
+        #     return ClassType(type_val)
 
-        resolved = resolve_type(type_val)
-
-        if resolved is not None:
-            return resolved
-
-        if isinstance(type_val, str) and type_val in self.class_names:
-            return ClassType(type_val)
-
-        return type_val
+        raise Exception(f"Invalid type: {type_val}, {type(type_val)}")

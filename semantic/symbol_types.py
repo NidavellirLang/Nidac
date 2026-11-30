@@ -10,6 +10,7 @@ from AST.base import AST, IntrinsicAST
 from typing import TYPE_CHECKING
 
 from utils.traversal import Child
+from utils.tree_utils import TreeReprMixin, _paint, _YELLOW
 
 if TYPE_CHECKING:
     from .before_type_engine.symbol_tree.symbol_table import Scope
@@ -48,18 +49,15 @@ class TrackedList(list):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Symbol:
+class Symbol(TreeReprMixin):
+    _tree_skip_fields = ("ast_node",)
+
     type: Type | None = None
     ast_node: AST | None = None
     if SysArgs.log_uses_appends:
         uses: list["Symbol"] = dc_field(default_factory=TrackedList)
     else:
         uses: list["Symbol"] = dc_field(default_factory=list)
-
-    _FORMAT_SKIP = {"ast_node"}
-    _FORMAT_MAX_ITEMS = 5
-    _FORMAT_MAX_DEPTH = 2
-    _FORMAT_MAX_VALUE_LEN = 100
 
     def __setattr__(self, name, value):
 
@@ -80,6 +78,76 @@ class Symbol:
             traceback.print_stack()
 
         object.__setattr__(self, name, value)
+
+    _VALUE_MAX_LEN = 100
+
+    # Rendering is class-level; slot = the node whose children are being rendered.
+    _shown = set()
+    _slot = None
+
+    @classmethod
+    def _tree_format_value(cls, value):
+        if isinstance(value, Symbol):
+            return cls._symbol_ref(value)
+
+        result = TreeReprMixin._tree_format_value(value)
+
+        limit = cls._VALUE_MAX_LEN
+        if len(result) > limit:
+            result = result[: limit - 3] + "..."
+
+        return result
+
+    def _tree_label(self):
+        tree = TreeReprMixin._tree_label(self)
+
+        if type(self)._slot is None:
+            type(self)._slot = self
+            type(self)._shown.add(id(self))
+
+        return tree
+
+    @classmethod
+    def _tree_render_node(cls, node, prefix, connector):
+        shown = getattr(cls, "_shown", None)
+        if shown is not None:
+            shown.add(id(node))
+        lines = [f"{cls._tree_guides(prefix, connector)}{node._tree_label()}"]
+        child_prefix = prefix + (
+            "    " if connector == "\u2514\u2500\u2500 " else "\u2502   "
+        )
+        lines.extend(cls._tree_render_fields(node, child_prefix))
+        return lines
+
+    @classmethod
+    def _tree_render_list(cls, items, prefix):
+        shown = cls._shown
+        lines = []
+
+        for index, item in enumerate(items):
+            last = index == len(items) - 1
+            connector = "\u2514\u2500\u2500 " if last else "\u251c\u2500\u2500 "
+
+            if id(item) in shown or not cls._tree_is_node(item):
+                lines.append(
+                    f"{cls._tree_guides(prefix, connector)}"
+                    f"{cls._tree_format_value(item)}"
+                )
+                continue
+
+            lines.extend(cls._tree_render_node(item, prefix, connector))
+
+        return lines
+
+    @classmethod
+    def _tree_render_fields(cls, node, prefix):
+        lines = TreeReprMixin._tree_render_fields(node, prefix)
+
+        if cls._slot is node:
+            cls._shown.clear()
+            cls._slot = None
+
+        return lines
 
     @staticmethod
     def _symbol_ref(value):
@@ -103,179 +171,6 @@ class Symbol:
 
         return f"<{' '.join(parts)}>"
 
-    @classmethod
-    def _format_value(cls, value):
-        if isinstance(value, Symbol):
-            return cls._symbol_ref(value)
-
-        if isinstance(value, list):
-            count = len(value)
-            if not count:
-                return "[]"
-
-            items = [cls._format_value(v) for v in value[: cls._FORMAT_MAX_ITEMS]]
-
-            suffix = f", ... +{count - len(items)}" if count > len(items) else ""
-            return f"[{', '.join(items)}{suffix}]"
-
-        if isinstance(value, dict):
-            count = len(value)
-            if not count:
-                return "{}"
-
-            items = [
-                f"{k!r}: {cls._format_value(v)}"
-                for k, v in list(value.items())[: cls._FORMAT_MAX_ITEMS]
-            ]
-
-            suffix = f", ... +{count - len(items)}" if count > len(items) else ""
-            return f"{{{', '.join(items)}{suffix}}}"
-
-        if is_dataclass(value) and not isinstance(value, type):
-            cls_name = type(value).__name__
-
-            name = getattr(value, "name", None)
-            node_id = getattr(value, "node_id", None)
-
-            parts = [cls_name]
-
-            if name is not None:
-                parts.append(repr(name))
-
-            if node_id is not None:
-                parts.append(f"id={node_id}")
-
-            return f"<{' '.join(parts)} @{id(value):x}>"
-
-        if type(value).__name__.endswith("Type"):
-            return repr(value)
-
-        result = repr(value)
-
-        limit = cls._FORMAT_MAX_VALUE_LEN
-        if len(result) > limit:
-            result = result[: limit - 3] + "..."
-
-        return result
-
-    def _format(
-        self,
-        indent=0,
-        seen=None,
-        *,
-        verbose=False,
-        max_depth=None,
-        max_items=None,
-    ):
-        if seen is None:
-            seen = set()
-
-        if max_depth is None:
-            max_depth = self._FORMAT_MAX_DEPTH
-
-        if max_items is None:
-            max_items = self._FORMAT_MAX_ITEMS
-
-        prefix = "  " * indent
-        class_name = type(self).__name__
-
-        if id(self) in seen:
-            return f"{prefix}{self._symbol_ref(self)}"
-
-        seen.add(id(self))
-
-        attrs = {
-            field.name: getattr(self, field.name)
-            for field in dc_fields(self)
-            if not field.name.startswith("_") and field.name not in self._FORMAT_SKIP
-        }
-
-        if not attrs:
-            seen.remove(id(self))
-            return f"{prefix}{class_name}()"
-
-        lines = [f"{prefix}{class_name}:"]
-
-        for key, value in attrs.items():
-            field_prefix = f"{prefix}  {key}:"
-
-            if isinstance(value, Symbol):
-                if verbose and indent < max_depth:
-                    lines.append(field_prefix)
-                    lines.append(
-                        value._format(
-                            indent + 2,
-                            seen,
-                            verbose=True,
-                            max_depth=max_depth,
-                            max_items=max_items,
-                        )
-                    )
-                else:
-                    lines.append(f"{field_prefix} {self._format_value(value)}")
-
-            elif isinstance(value, (list, dict)):
-                count = len(value)
-
-                if not count:
-                    empty = "[]" if isinstance(value, list) else "{}"
-                    lines.append(f"{field_prefix} {empty}")
-                    continue
-
-                if not verbose or indent >= max_depth:
-                    lines.append(f"{field_prefix} {self._format_value(value)}")
-                    continue
-
-                lines.append(field_prefix)
-
-                items = list(value.items()) if isinstance(value, dict) else value
-
-                for item in items[:max_items]:
-                    if isinstance(value, dict):
-                        item_key, item_value = item
-                    else:
-                        item_key, item_value = None, item
-
-                    item_prefix = "  " * (indent + 2)
-
-                    if isinstance(item_value, Symbol):
-                        label = f"{item_key!r}:" if item_key is not None else "-"
-
-                        lines.append(f"{item_prefix}{label}")
-                        lines.append(
-                            item_value._format(
-                                indent + 3,
-                                seen,
-                                verbose=True,
-                                max_depth=max_depth,
-                                max_items=max_items,
-                            )
-                        )
-                    else:
-                        label = f"{item_key!r}: " if item_key is not None else "- "
-                        lines.append(
-                            f"{item_prefix}{label}" f"{self._format_value(item_value)}"
-                        )
-
-                if count > max_items:
-                    lines.append(f"{item_prefix}... +{count - max_items} more")
-
-            else:
-                lines.append(f"{field_prefix} {self._format_value(value)}")
-
-        seen.remove(id(self))
-        return "\n".join(lines)
-
-    def __repr__(self):
-        return self._format()
-
-    def debug(self, *, max_depth=4, max_items=10):
-        return self._format(
-            verbose=True,
-            max_depth=max_depth,
-            max_items=max_items,
-        )
-
     @property
     def node_id(self):
         ast_node = self.ast_node
@@ -287,15 +182,18 @@ class Symbol:
 class AssignSymbol(Symbol):
     __children__ = ("target", Child("value", optional=True))
 
-    target: IdentifierSymbol | FieldAccessSymbol
+    target: VariableSymbol | FieldAccessSymbol
     value: Symbol | None
 
-    parent_assign: AssignSymbol | None = None
+    declared: DeclareSymbol
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class DefinitionSymbol(AssignSymbol):
-    pass
+class DeclareSymbol(Symbol):
+    __children__ = ("target", Child("value", optional=True))
+
+    target: IdentifierSymbol
+    value: Symbol | None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -347,8 +245,8 @@ class CallSymbol(Symbol):
 class IntrinsicCallSymbol(Symbol):
     __children__ = ("target", "arguments")
 
-    name: IdentifierSymbol
-    args: list[Symbol] = dc_field(default_factory=list)
+    target: IdentifierSymbol
+    arguments: list[Symbol] = dc_field(default_factory=list)
     intrinsic: IntrinsicAST | None = None
 
 

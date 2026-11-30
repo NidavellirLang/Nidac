@@ -1,8 +1,10 @@
-from ....symbol_types import *
-from .base import BaseBuilder
 from AST.base import *
-from ...helpers import v_args
 from utils.errors import *
+
+from ....symbol_types import *
+from ....intrinsics import INTRINSICS
+from ...helpers import v_args
+from .base import BaseBuilder
 
 
 class ExpressionBuilder(BaseBuilder):
@@ -13,7 +15,9 @@ class ExpressionBuilder(BaseBuilder):
 
     def get_variable_target(self, variable):
         variable_name = variable.name
+
         lk = self.symbol_table.lookup_assignment_name(variable_name)
+
         if lk is None:
             lk = self.symbol_table.lookup_func_name(variable_name)
 
@@ -22,7 +26,8 @@ class ExpressionBuilder(BaseBuilder):
 
         if lk is None:
             raise NidavellirNameError(
-                f"Name '{variable_name}' not found", variable.line
+                f"Name '{variable_name}' not found",
+                variable.line,
             )
 
         return lk
@@ -51,7 +56,17 @@ class ExpressionBuilder(BaseBuilder):
         )
 
     def visit_VariableAST(self, node):
+        if node.name in INTRINSICS:
+            identifier = IdentifierSymbol(name=node.name)
+            return self.create(
+                VariableSymbol,
+                node,
+                name=identifier,
+                lookup=INTRINSICS[node.name],
+            )
+
         lk = self.get_variable_target(node)
+
         return self.create(
             VariableSymbol,
             node,
@@ -64,9 +79,19 @@ class ExpressionBuilder(BaseBuilder):
         op = node.op
         return self.create(BinaryOpSymbol, node, op=op, **childs)
 
+    def _check_intrinsic(self, function_target):
+        if not isinstance(function_target, IdentifierAST):
+            return False
+
+        return function_target.name in INTRINSICS
+
     @v_args(childs=True)
     def visit_CallAST(self, node, childs):
         if isinstance(node.target, VariableAST):
+            variablesym = childs["target"]
+            if isinstance(variablesym.lookup, IntrinsicAST):
+                return self.create(IntrinsicCallSymbol, node, **childs)
+
             name = node.target.name
             lk = self.symbol_table.lookup_func_name(name)
 

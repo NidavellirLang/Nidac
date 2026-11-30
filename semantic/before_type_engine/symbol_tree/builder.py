@@ -2,7 +2,7 @@ from .symbol_table import Scope, SymbolTableManager
 from ...symbol_types import *
 from ..helpers import vc_args, v_args
 from .builders.base import BaseBuilder
-from language.types import resolve_type, ClassType
+from language.types import *
 from utils.errors import *
 from AST.base import *
 
@@ -20,14 +20,44 @@ class SymbolTreeBuilder(BaseBuilder):
         self.symbol_tree = []
         ctx["symbol_tree"] = self.symbol_tree
 
-    def resolve_type(self, type):
-        resolved = resolve_type(type)
+    def resolve_NamedTypeAST(self, ast):
+        type_cls = TypeResolver.resolve_simple_type(
+            ast.name, ptr=ast.pointers, is_user_defined=True
+        )
 
-        if resolved is None and isinstance(type, str):
-            if isinstance(self.stm.lookup_class_name(type), ClassSymbol):
-                return ClassType(type)
+        if type_cls is None:
+            raise NidavellirInternalError(
+                f"Cannot resolve type: {ast.name}",
+                line=ast.line,
+            )
 
-        return resolved
+        return type_cls
+
+    def resolve_FuncTypeAST(self, ast):
+        if ast.ret is None:
+            raise NidavellirInternalError(
+                "Function type must have a return type",
+                line=ast.line,
+            )
+
+        arg_types = [self.resolve_type(arg) for arg in ast.params]
+
+        return FunctionRefType(
+            args_type=arg_types,
+            return_type=self.resolve_type(ast.ret),
+            is_user_defined=True,
+        )
+
+    def resolve_type(self, typ):
+        resolver = getattr(self, f"resolve_{type(typ).__name__}", None)
+
+        if resolver is None:
+            raise NidavellirInternalError(
+                f"Cannot resolve type: {type(typ).__name__}",
+                line=typ.line,
+            )
+
+        return resolver(typ)
 
     @v_args(parent=True)
     def visit(self, node, parent=None):
@@ -39,5 +69,5 @@ class SymbolTreeBuilder(BaseBuilder):
         if parent is None:
             self.symbol_tree.append(symbol)
 
-        if hasattr(symbol, "type") and isinstance(symbol.type, str):
-            symbol.type = self.resolve_type(symbol.type)
+        if hasattr(node, "type") and isinstance(symbol.type, AST):
+            symbol.type = self.resolve_type(node.type)

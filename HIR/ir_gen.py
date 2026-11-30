@@ -1,6 +1,7 @@
 from .irs import *
 from AST.base import *
-from language.types import ClassType, Type, resolve_type
+
+from language.types import Type
 from utils.errors import *
 from semantic.symbol_types import *
 
@@ -10,7 +11,7 @@ class IRGen:
         self.asts = asts
         self.ctx = ctx
         self.id_alloc = ctx["id_alloc"]
-        self.stm = ctx["stm"]
+        self.stm = ctx["symbol_table"]
 
         self.IRs = []
 
@@ -54,10 +55,6 @@ class IRGen:
         new_args = []
 
         for arg in args:
-            if isinstance(arg, SelfAST):
-                new_args.append(self._create_self_arg(arg))
-                continue
-
             if not isinstance(arg, AssignAST):
                 raise NidavellirInternalError(
                     f"Function args must be AssignAST or SelfAST, got {type(arg).__name__}"
@@ -126,13 +123,9 @@ class IRGen:
     def gen_AssignAST(self, ast):
         lk = self.get_lk(ast)
 
-        re_assign = lk.parent_assign is not None
+        declared = lk.declared if hasattr(lk, "declared") else None
 
-        target = (
-            self.gen_expr(ast.field)
-            if ast.field is not None
-            else IdentifierIR(name=lk.name)
-        )
+        target = self.gen_expr(ast.target)
 
         value = (
             self.gen_expr(ast.value)
@@ -140,13 +133,23 @@ class IRGen:
             else NoneIR(air=True, node_id=self.get_id(ast))
         )
 
-        return AssignIR(
+        if declared:
+            return AssignIR(
+                target=target,
+                value=value,
+                type=lk.type,
+                node_id=self.get_id(ast),
+            )
+
+        return DeclareIR(
             target=target,
             value=value,
             type=lk.type,
-            re_assign=re_assign,
             node_id=self.get_id(ast),
         )
+
+    def gen_IdentifierAST(self, ast):
+        return IdentifierIR(name=self._get_name_from_IdentifierAST(ast))
 
     def gen_PassAST(self, ast):
         return PassIR(node_id=self.get_id(ast))
@@ -247,13 +250,13 @@ class IRGen:
     # ---- Expression -----
     # ---------------------
 
-    def gen_SelfAST(self, ast):
-        lk = self.get_lk(ast)
-        return VariableIR(
-            name="self",
-            type=ClassType(lk.class_name),
-            node_id=self.get_id(ast),
-        )
+    # def gen_SelfAST(self, ast):
+    #     lk = self.get_lk(ast)
+    #     return VariableIR(
+    #         name="self",
+    #         type=ClassType(lk.class_name),
+    #         node_id=self.get_id(ast),
+    #     )
 
     def gen_BinaryOpAST(self, ast):
         left = self.gen_expr(ast.left)
@@ -285,12 +288,12 @@ class IRGen:
         lk = self.get_lk(ast)
 
         type = lk.type
-        intrinsic = lk.intrinsic
+        intrinsic = lk.target.lookup
 
         name = intrinsic.name
         target = IdentifierIR(name=name)
 
-        args = self._gen_call_args(ast.args)
+        args = self._gen_call_args(ast.arguments)
 
         return IntrinsicCallIR(
             intrinsic=intrinsic,

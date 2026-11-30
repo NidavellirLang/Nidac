@@ -30,7 +30,7 @@ class CollectMain(IRTransform):
             target = module_stmts if isinstance(stmt, self.module_types) else main_stmts
             target.append(stmt)
 
-        int_type = IntType(byte_size=4, signed=True)
+        int_type = IntType(bits=32, signed=True)
         main_stmts.append(
             ReturnIR(
                 value=NumberIR(value=0, type=int_type),

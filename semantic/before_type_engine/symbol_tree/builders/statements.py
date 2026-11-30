@@ -1,7 +1,8 @@
-from ....symbol_types import *
 from AST.base import *
+from utils.errors import *
 from .base import BaseBuilder
 from ...helpers import *
+from ....symbol_types import *
 
 
 class StatementBuilder(BaseBuilder):
@@ -23,7 +24,9 @@ class StatementBuilder(BaseBuilder):
     @v_args(childs=True, derived_data=True)
     def visit_FunctionAST(self, ast, childs=None, derived=None):
         name = ast.name.name
-        symbol = self.create(FunctionSymbol, ast, **childs)
+        return_type = ast.type
+
+        symbol = self.create(FunctionSymbol, ast, type=return_type, **childs)
 
         for returned in derived.returned:
             symbol.returned.append(returned)
@@ -50,24 +53,20 @@ class StatementBuilder(BaseBuilder):
 
     @v_args(childs=True)
     def visit_AssignAST(self, node, childs=None):
-        parent_assign = self.get_parent_assign(node)
+        declared = self.get_parent_assign(node)
 
-        declared_type = parent_assign.type if parent_assign is not None else node.type
+        declared_type = declared.type if declared is not None else node.type
 
-        symbol = self.create(
-            AssignSymbol,
-            node,
-            type=declared_type,
-            parent_assign=parent_assign,
-            **childs
-        )
-
-        if parent_assign is None:
+        if declared is None:
+            symbol = self.create(DeclareSymbol, node, type=declared_type, **childs)
             self.symbol_table.define_assignment_name(
                 node.target.name,
                 symbol,
             )
         else:
-            parent_assign.uses.append(symbol)
+            symbol = self.create(
+                AssignSymbol, node, type=declared_type, declared=declared, **childs
+            )
+            declared.uses.append(symbol)
 
         return symbol

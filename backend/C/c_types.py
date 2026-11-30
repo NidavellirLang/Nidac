@@ -1,4 +1,4 @@
-from language.types import Infinity
+# from language.types import Infinity
 from pathlib import Path
 
 

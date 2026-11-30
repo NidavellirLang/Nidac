@@ -90,19 +90,26 @@ class ContinueIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
+class DeclareIR(StmtIR):
+    __child__ = ("value", "target")
+
+    target: IdentifierIR
+    value: ExprIR
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
 class AssignIR(StmtIR):
     __child__ = ("value", "target")
 
-    target: IdentifierIR | FieldAccessIR
-    value: ExprIR = None
-    re_assign: bool = False
+    target: VariableIR | FieldAccessIR
+    value: ExprIR
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class FunctionIR(StmtIR):
     __child__ = ("args", "body", "decorators")
 
-    name: str
+    name: IdentifierIR
     args: list[AssignIR] = dc_field(default_factory=list)
     body: list[StmtIR] = dc_field(default_factory=list)
     is_main_func: bool = False
