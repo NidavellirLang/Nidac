@@ -11,6 +11,9 @@ class BinaryOp(Enum):
     IS = auto()  # is
     IS_NOT = auto()  # is not
 
+    IN = auto()  # in
+    NOT_IN = auto()  # not in
+
     EQ = auto()  # ==
     NOT_EQ = auto()  # !=
     LT = auto()  # <
@@ -20,6 +23,21 @@ class BinaryOp(Enum):
 
     AND = auto()  # and
     OR = auto()  # or
+
+    @classmethod
+    def compare_ops(cls):
+        return (
+            cls.IS,
+            cls.IS_NOT,
+            cls.IN,
+            cls.NOT_IN,
+            cls.EQ,
+            cls.NOT_EQ,
+            cls.LT,
+            cls.GT,
+            cls.LT_EQ,
+            cls.GT_EQ,
+        )
 
 
 class UnaryOp(Enum):

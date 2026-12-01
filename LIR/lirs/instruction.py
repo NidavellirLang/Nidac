@@ -2,6 +2,7 @@ from dataclasses import dataclass, field as dc_field
 from .base import LIROperation, LIR
 from .values import Value
 from language.types import Type
+from language.binaryops import *
 
 
 @dataclass(slots=True)
@@ -44,3 +45,23 @@ class Call(Instruction):
     function: Value
     args: list[Value] = dc_field(default_factory=list)
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class Binary(Instruction):
+    id: int
+    type: Type
+
+    left: Value
+    op: BinaryOp
+    right: Value
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class Compare(Instruction):
+    id: int
+    type: Type
+
+    left: Value
+    op: BinaryOp
+    right: Value

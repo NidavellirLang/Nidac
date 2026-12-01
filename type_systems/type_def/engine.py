@@ -22,7 +22,6 @@ class AutoTypeDefEngine:
     # ------------------------------------------------------------------
 
     def run(self):
-        sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
         self.traversal.run(self.sym_tree)
 
     def process(self, sym):

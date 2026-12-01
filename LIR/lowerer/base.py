@@ -23,3 +23,15 @@ class LIRLowerer:
 
     def alloc(self):
         return self.id_alloc.alloc()
+
+    def resolve_argument(self, arg, sequence):
+        if isinstance(arg, Instruction):
+            load = Load(
+                pointer=arg,
+                type=arg.type,
+                id=self.alloc(),
+            )
+            sequence.append(load)
+            return load
+
+        return arg

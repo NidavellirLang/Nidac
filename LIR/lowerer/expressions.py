@@ -22,19 +22,15 @@ class Expressions(LIRLowerer):
     def visit_BooleanIR(self, node):
         return Constant(value=node.value, type=node.type, id=self.alloc())
 
+    def visit_StringLiteralIR(self, node):
+        return Constant(value=node.value, type=node.type, id=self.alloc())
+
     def _load_arg_instructions(self, args: list[Instruction]):
         main_sequence = LIRSequence()
         args_ops = []
 
         for arg in args:
-            if isinstance(arg, Instruction):
-                main_sequence.append(
-                    load := Load(pointer=arg, type=arg.type, id=self.alloc())
-                )
-                args_ops.append(load)
-
-            else:
-                args_ops.append(arg)
+            self.resolve_argument(arg, main_sequence)
 
         return main_sequence, args_ops
 
@@ -55,10 +51,28 @@ class Expressions(LIRLowerer):
 
         return call
 
+    @v_args(childs=True)
+    def visit_BinaryOpIR(self, node, childs):
+        cls = None
+        if node.op in BinaryOp.compare_ops():
+            cls = Compare
+        else:
+            cls = Binary
+
+        binary_op = cls(
+            op=node.op,
+            left=childs.left,
+            right=childs.right,
+            id=self.alloc(),
+            type=node.type,
+        )
+
+        return binary_op
+
     def visit_VariableIR(self, node):
         name = node.name
-        if isinstance(name, IdentifierSymbol):
+        if isinstance(name, IdentifierIR):
             name = name.name
             return self.scope_manager.get(name)
         else:
-            raise NotImplementedError
+            raise NotImplementedError(type(name))

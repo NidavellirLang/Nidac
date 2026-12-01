@@ -25,6 +25,13 @@ class Statements(LIRLowerer):
         return sequence
 
     @v_args(childs=True)
+    def visit_AssignIR(self, node, childs):
+        # raise Exception(childs)
+        st = Store(value=childs.value, pointer=childs.target)
+        self.block_manager.add_instruction(st)
+        return st
+
+    @v_args(childs=True)
     def visit_FunctionIR(self, node, childs):
         func = Function(
             name=node.name.name,
@@ -40,7 +47,6 @@ class Statements(LIRLowerer):
             self.module.initializer = func
         else:
             self.module.functions.append(func)
-            print("\n\n\nADDEDDDDDDDDDDD\n", node.name.name)
             self.scope_manager.add_function(node.name.name, func)
 
     @v_args(childs=True)

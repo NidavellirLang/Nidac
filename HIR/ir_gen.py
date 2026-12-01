@@ -134,6 +134,9 @@ class IRGen:
         )
 
         if declared:
+            if isinstance(target, IdentifierIR):
+                target = VariableIR(name=target)
+
             return AssignIR(
                 target=target,
                 value=value,
@@ -279,10 +282,12 @@ class IRGen:
 
     def gen_VariableAST(self, ast):
         lk = self.get_lk(ast)
-        name = lk.name
+        name = lk.name.name
         type = lk.type
 
-        return VariableIR(name=name, type=type, node_id=self.get_id(ast))
+        return VariableIR(
+            name=IdentifierIR(name=name), type=type, node_id=self.get_id(ast)
+        )
 
     def gen_IntrinsicCallAST(self, ast):
         lk = self.get_lk(ast)

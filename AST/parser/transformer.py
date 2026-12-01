@@ -3,6 +3,7 @@ from ..base import *
 from .parse_nodes import *
 from utils.errors import *
 from language import BinaryOp, UnaryOp
+from language.literals.strings import StringLiteralDecoder
 
 Token = LarkLoader.Token
 Tree = LarkLoader.Tree
@@ -34,6 +35,11 @@ class ASTTranslator(LarkLoader.Transformer):
     def _get_line(self, node):
         if isinstance(node, Token):
             return self._token_line(node)
+
+        if isinstance(node, (BinaryOp, UnaryOp)):
+            raise TypeError(
+                f"Operator {node!r} has no source position; pass its operand instead"
+            )
 
         if not hasattr(node, "line"):
             raise TypeError(f"Expected AST node, got {type(node).__name__}: {node!r}")
@@ -81,6 +87,99 @@ class ASTTranslator(LarkLoader.Transformer):
     def MOD(self, _):
         return BinaryOp.MOD
 
+    def EQ(self, _):
+        return BinaryOp.EQ
+
+    def NE(self, _):
+        return BinaryOp.NOT_EQ
+
+    def LT(self, _):
+        return BinaryOp.LT
+
+    def GT(self, _):
+        return BinaryOp.GT
+
+    def LE(self, _):
+        return BinaryOp.LT_EQ
+
+    def GE(self, _):
+        return BinaryOp.GT_EQ
+
+    def AND(self, _):
+        return BinaryOp.AND
+
+    def OR(self, _):
+        return BinaryOp.OR
+
+    def IS(self, _):
+        return BinaryOp.IS
+
+    def NOT(self, _):
+        return UnaryOp.NOT
+
+    def IN(self, _):
+        return BinaryOp.IN
+
+    COMPARE_OP_MAP = {
+        "is": BinaryOp.IS,
+        "is not": BinaryOp.IS_NOT,
+        "==": BinaryOp.EQ,
+        "!=": BinaryOp.NOT_EQ,
+        "<": BinaryOp.LT,
+        ">": BinaryOp.GT,
+        "<=": BinaryOp.LT_EQ,
+        ">=": BinaryOp.GT_EQ,
+        "in": BinaryOp.IN,
+        "not in": BinaryOp.NOT_IN,
+    }
+
+    OP_TOKEN_MAP = {
+        BinaryOp.IS: "is",
+        BinaryOp.IS_NOT: "is not",
+        BinaryOp.EQ: "==",
+        BinaryOp.NOT_EQ: "!=",
+        BinaryOp.LT: "<",
+        BinaryOp.GT: ">",
+        BinaryOp.LT_EQ: "<=",
+        BinaryOp.GT_EQ: ">=",
+        BinaryOp.IN: "in",
+        BinaryOp.NOT_IN: "not in",
+        BinaryOp.AND: "and",
+        BinaryOp.OR: "or",
+        BinaryOp.ADD: "+",
+        BinaryOp.SUB: "-",
+        UnaryOp.NOT: "not",
+        UnaryOp.POS: "+",
+        UnaryOp.NEG: "-",
+    }
+
+    UNARY_OP_MAP = {
+        "+": UnaryOp.POS,
+        "-": UnaryOp.NEG,
+        "not": UnaryOp.NOT,
+        "~": UnaryOp.INVERT,
+    }
+
+    def _to_enum(self, enum_cls, op, node):
+        if isinstance(op, enum_cls):
+            return op
+
+        if isinstance(op, Token):
+            op = str(op)
+
+        mapping = (
+            self.COMPARE_OP_MAP if enum_cls is BinaryOp else self.UNARY_OP_MAP
+        )
+        if not isinstance(op, str):
+            op = self.OP_TOKEN_MAP.get(op, op)
+        result = mapping.get(op)
+        if result is None:
+            raise NidavellirSyntaxError(
+                f"Invalid {enum_cls.__name__}: {op}", self._get_line(node)
+            )
+
+        return result
+
     # ---------------------
     # ----- Transforms ----
     # ---------------------
@@ -102,7 +201,11 @@ class ASTTranslator(LarkLoader.Transformer):
         return self._create(NumberAST, token, value=value)
 
     def STRING(self, token):
-        return self._create(StringAST, token, value=str(token))
+        return self._create(
+            StringAST,
+            token,
+            value=StringLiteralDecoder.decode(str(token)),
+        )
 
     def name(self, children):
         return children[0]
@@ -331,10 +434,7 @@ class ASTTranslator(LarkLoader.Transformer):
 
     def _binary_op(self, children):
         left, op, right = children
-        if not isinstance(op, BinaryOp):
-            raise NidavellirSyntaxError(
-                "Invalid binary operator", self._span_line(left, right)
-            )
+        op = self._to_enum(BinaryOp, op, left)
 
         return self._create(
             BinaryOpAST,
@@ -358,25 +458,23 @@ class ASTTranslator(LarkLoader.Transformer):
         return self._binary_op(children)
 
     def comparison_op(self, children):
-        if len(children) == 1:
-            return str(children[0])
-        elif len(children) == 2:
-            return str(children[0] + " " + children[1])
-        else:
-            raise NidavellirSyntaxError(
-                "Invalid comparison operator", self._get_line(children[0])
-            )
+        parts = [self.OP_TOKEN_MAP.get(child, child) for child in children]
+        op = " ".join(str(part) for part in parts)
+
+        result = self.COMPARE_OP_MAP.get(op)
+        if result is None:
+            raise NidavellirSyntaxError(f"Invalid comparison operator: {op}")
+
+        return result
 
     def unary_op(self, children):
-        op, left = children
-        if not isinstance(op, BinaryOp):
-            raise NidavellirSyntaxError("Invalid binary operator", self._get_line(left))
+        op, operand = children
+        op = self._to_enum(UnaryOp, op, operand)
 
         return self._create(
             UnaryOpAST,
-            op,
-            left,
-            right=left,
+            operand,
+            right=operand,
             op=op,
         )
 
