@@ -1,5 +1,5 @@
 from language.types import IntType
-
+from semantic.symbol_types import IdentifierSymbol
 from ..transformer import IRTransform, PassContractError
 from ...irs import (
     BlockIR,
@@ -39,7 +39,7 @@ class CollectMain(IRTransform):
         )
         module_stmts.append(
             FunctionIR(
-                name="main",
+                name=IdentifierSymbol(name="main"),
                 args=[],
                 body=main_stmts,
                 type=int_type,

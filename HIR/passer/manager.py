@@ -1,11 +1,9 @@
-from ..irs import IR
+from utils.rewriter import run_passes
 
 
 class PassManager:
     def __init__(self, *passes):
         self.passes = passes
 
-    def run(self, node: IR, ctx=None) -> IR:
-        for transform in self.passes:
-            node = transform.run(node, ctx)
-        return node
+    def run(self, node, ctx=None):
+        return run_passes(node, self.passes, ctx)

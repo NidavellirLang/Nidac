@@ -1,4 +1,4 @@
-class NodeIdAllocator:
+class RawIdAlloc:
     __slots__ = ("next_id",)
 
     def __init__(self):
@@ -9,6 +9,8 @@ class NodeIdAllocator:
         self.next_id += 1
         return node_id
 
+
+class NodeIdAllocator(RawIdAlloc):
     def name_of(self, node_id: int) -> str:
         return f"Nida_Annon_{node_id}"
 

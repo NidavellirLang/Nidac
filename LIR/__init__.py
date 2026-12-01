@@ -1,3 +1,1 @@
-from .ir_lowerer import IRLowerer
-
-__all__ = ["IRLowerer"]
+from .manager import LIRProcessor

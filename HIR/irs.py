@@ -5,17 +5,12 @@ from language.types import *
 from typing import Any, ClassVar
 
 from utils.tree_utils import TreeReprMixin, _paint, _YELLOW
-
-
-@dataclass(frozen=True, slots=True)
-class Child:
-    name: str
-    optional: bool = False
+from utils.traversal import Child
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class IR(TreeReprMixin):
-    __child__: ClassVar[tuple[str | Child, ...]] = ()
+    __children__: ClassVar[tuple[str | Child, ...]] = ()
 
     _tree_skip_fields = ("node_id",)
 
@@ -50,7 +45,7 @@ class ExprIR(IR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class ParameterIR(IR):
-    __child__ = (Child("default", optional=True),)
+    __children__ = (Child("default", optional=True),)
 
     name: str
     type: Type
@@ -59,7 +54,7 @@ class ParameterIR(IR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class FieldDeclIR(IR):
-    __child__ = (Child("default", optional=True),)
+    __children__ = (Child("default", optional=True),)
 
     name: str
     type: Type
@@ -91,7 +86,7 @@ class ContinueIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class DeclareIR(StmtIR):
-    __child__ = ("value", "target")
+    __children__ = ("value", "target")
 
     target: IdentifierIR
     value: ExprIR
@@ -99,7 +94,7 @@ class DeclareIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class AssignIR(StmtIR):
-    __child__ = ("value", "target")
+    __children__ = ("value", "target")
 
     target: VariableIR | FieldAccessIR
     value: ExprIR
@@ -107,7 +102,8 @@ class AssignIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class FunctionIR(StmtIR):
-    __child__ = ("args", "body", "decorators")
+    __scope__ = True
+    __children__ = ("args", "body", "decorators")
 
     name: IdentifierIR
     args: list[AssignIR] = dc_field(default_factory=list)
@@ -121,14 +117,15 @@ class FunctionIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class ReturnIR(StmtIR):
-    __child__ = ("value",)
+    __children__ = ("value",)
 
     value: ExprIR
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class ClassIR(StmtIR):
-    __child__ = ("body", "fields")
+    __scope__ = True
+    __children__ = ("body", "fields")
 
     name: str
     body: list[StmtIR] = dc_field(default_factory=list)
@@ -154,7 +151,8 @@ class IRImport(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class IfIR(StmtIR):
-    __child__ = ("cond", "body", "elifs", Child("else_body", optional=True))
+    __scope__ = True
+    __children__ = ("cond", "body", "elifs", Child("else_body", optional=True))
 
     cond: ExprIR
     body: list[StmtIR] = dc_field(default_factory=list)
@@ -165,7 +163,8 @@ class IfIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class ElifIR(StmtIR):
-    __child__ = ("cond", "body")
+    __scope__ = True
+    __children__ = ("cond", "body")
 
     cond: ExprIR
     body: list[StmtIR] = dc_field(default_factory=list)
@@ -173,14 +172,15 @@ class ElifIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class BlockIR(StmtIR):
-    __child__ = ("body",)
+    __children__ = ("body",)
 
     body: list[StmtIR] = dc_field(default_factory=list)
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class ForIR(StmtIR):
-    __child__ = ("source", "body")
+    __scope__ = True
+    __children__ = ("source", "body")
 
     target: str
     source: ExprIR
@@ -189,7 +189,8 @@ class ForIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class WhileIR(StmtIR):
-    __child__ = ("cond", "body")
+    __scope__ = True
+    __children__ = ("cond", "body")
 
     cond: ExprIR
     body: list[StmtIR] = dc_field(default_factory=list)
@@ -197,7 +198,7 @@ class WhileIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class DefinitionIR(StmtIR):
-    __child__ = (Child("value", optional=True),)
+    __children__ = (Child("value", optional=True),)
 
     name: str
     value: ExprIR = None
@@ -206,7 +207,7 @@ class DefinitionIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)  # only use for ir_passer
 class StructIR(StmtIR):
-    __child__ = ("fields", Child("initialize_function", optional=True))
+    __children__ = ("fields", Child("initialize_function", optional=True))
 
     name: str
     fields: list[AssignIR] = dc_field(default_factory=list)
@@ -216,7 +217,7 @@ class StructIR(StmtIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class StmtExprIR(StmtIR):
-    __child__ = ("expr",)
+    __children__ = ("expr",)
 
     expr: ExprIR
 
@@ -248,7 +249,7 @@ class NoneIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class IntrinsicCallIR(ExprIR):
-    __child__ = ("target", "args")
+    __children__ = ("target", "args")
 
     intrinsic: Any
     target: IdentifierIR | FieldAccessIR
@@ -262,7 +263,7 @@ class BooleanIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class GroupIR(ExprIR):
-    __child__ = ("expr",)
+    __children__ = ("expr",)
 
     expr: ExprIR
 
@@ -276,7 +277,7 @@ class NewIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class BinaryOpIR(ExprIR):
-    __child__ = ("left", "right")
+    __children__ = ("left", "right")
 
     left: ExprIR
     right: ExprIR
@@ -285,7 +286,7 @@ class BinaryOpIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class VariableIR(ExprIR):
-    __child__ = (Child("receiver", optional=True),)
+    __children__ = (Child("receiver", optional=True),)
 
     name: str
     receiver: ExprIR = None
@@ -298,7 +299,7 @@ class FunctionRefIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class BoundMethodIR(ExprIR):
-    __child__ = ("receiver",)
+    __children__ = ("receiver",)
 
     receiver: ExprIR
     method: str
@@ -306,7 +307,7 @@ class BoundMethodIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class BoundCallIR(ExprIR):
-    __child__ = ("bound", "args")
+    __children__ = ("bound", "args")
 
     bound: ExprIR
     args: list[ExprIR] = dc_field(default_factory=list)
@@ -315,7 +316,7 @@ class BoundCallIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class CallIR(ExprIR):
-    __child__ = ("target", "args")
+    __children__ = ("target", "args")
 
     target: IdentifierIR | FieldAccessIR
     args: list[ExprIR]
@@ -330,7 +331,7 @@ class NumberIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class FieldAccessIR(ExprIR):
-    __child__ = ("target",)
+    __children__ = ("target",)
 
     target: ExprIR
     field: str
@@ -338,7 +339,7 @@ class FieldAccessIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class UnaryOpIR(ExprIR):
-    __child__ = ("value",)
+    __children__ = ("value",)
 
     value: ExprIR
     op: str
@@ -360,7 +361,7 @@ class IdentifierIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class IndexAccessIR(ExprIR):
-    __child__ = ("target", "index")
+    __children__ = ("target", "index")
 
     target: VariableIR
     index: ExprIR

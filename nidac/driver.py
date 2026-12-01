@@ -5,7 +5,7 @@ from semantic import Visitor
 from import_systems import ImportSystem
 from type_systems import TypeSystem
 from HIR import IRProcessor
-from LIR import IRLowerer
+from LIR import LIRProcessor
 from backend.C import C_Gen
 from backend.C import HeaderGenerator
 from utils import SysArgs, ExecutionTimer
@@ -152,7 +152,7 @@ class Nidac:
             print("\n".join(map(str, self.hir)))
 
     def LIRGen(self):
-        lir = IRLowerer(self.hir)
+        lir = LIRProcessor(self.hir, self.ctx)
         self.lir = lir.run()
 
         if SysArgs.dump_lir:

@@ -194,7 +194,7 @@ def iter_children(node):
     yield nothing.
     """
 
-    for spec in getattr(node, "__children__", ()):
+    for spec in getattr(type(node), "__children__", ()):
         name, optional = _child_spec(spec)
 
         value = getattr(node, name, _MISSING)
@@ -261,14 +261,17 @@ class Traversal:
         if not getattr(processor, "__only_namespace__", False):
             return None
 
-        bases = type(processor).__bases__
+        cls = type(processor)
 
-        if not bases or bases[0] is object:
+        while cls is not object and cls.__bases__[0] is not object:
+            cls = cls.__bases__[0]
+
+        if cls is object:
             raise NidavellirInternalError(
                 f"Namespace base not found for {type(processor).__name__}"
             )
 
-        return bases[0]
+        return cls
 
     # ------------------------------------------------------------------
     # Dispatch
@@ -422,8 +425,11 @@ class Traversal:
             matching = self.get_matching_processors(node)
 
             requested = set()
+            interested = set()
 
             for processor, specific, generic in matching:
+                interested.add(self.get_namespace(processor))
+
                 requires_response = (
                     self.requires_child_response(specific)
                     if specific is not None
@@ -450,8 +456,12 @@ class Traversal:
             if required_namespaces is not None:
                 requested.intersection_update(required_namespaces)
 
-            child_results = self.process_children(node, current, requested)
-            child_results = ChildResults(child_results)
+            if requested or interested - {None}:
+                child_results = ChildResults(
+                    self.process_children(node, current, interested - {None})
+                )
+            else:
+                child_results = ChildResults({})
 
             result = {}
 

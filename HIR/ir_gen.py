@@ -94,7 +94,7 @@ class IRGen:
 
     def _get_name_from_IdentifierAST(self, ast):
         lk = self.get_lk(ast)
-        return lk.resolve_name
+        return lk.name
 
     def _translate_sym_to_ir(self, sym: AssignSymbol | MergeAssignmentSymbol):
         if isinstance(sym, MergeAssignmentSymbol) and sym.merge_sym is not None:
@@ -160,9 +160,9 @@ class IRGen:
         name = lk.name
         type = lk.type
 
-        is_called = lk.is_called
-        if not is_called:
-            return EliminatedIR()
+        # is_called = lk.is_called
+        # if not is_called:
+        #     return EliminatedIR()
 
         args = self._gen_func_args(ast.args)
 
@@ -308,16 +308,11 @@ class IRGen:
         if isinstance(lk, IntrinsicCallSymbol):
             return self.gen_IntrinsicCallAST(ast)
 
-        name = lk.lookup.name
-        field = self.gen_expr(ast.field) if ast.field is not None else None
-        if field is not None:
-            target = field
-        else:
-            target = IdentifierIR(name=name)
+        target = self.gen_expr(ast.target)
 
         type = lk.type
 
-        args = self._gen_call_args(ast.args)
+        args = self._gen_call_args(ast.arguments)
 
         return CallIR(
             target=target,

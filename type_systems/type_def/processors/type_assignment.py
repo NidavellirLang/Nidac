@@ -30,3 +30,13 @@ class TypeAssignments(BaseProcessor):
 
     def visit_StringSymbol(self, node):
         node.type = StringType()
+
+    @v_args(parent=True)
+    def visit_BooleanSymbol(self, node, parent):
+        if isinstance(parent.this, AssignSymbol):
+            type = parent.this.type
+            if isinstance(type, BooleanType):
+                node.type = type
+                return
+
+        node.type = BooleanType()

@@ -81,10 +81,6 @@ class Symbol(TreeReprMixin):
 
     _VALUE_MAX_LEN = 100
 
-    # Rendering is class-level; slot = the node whose children are being rendered.
-    _shown = set()
-    _slot = None
-
     @classmethod
     def _tree_format_value(cls, value):
         if isinstance(value, Symbol):
@@ -98,37 +94,15 @@ class Symbol(TreeReprMixin):
 
         return result
 
-    def _tree_label(self):
-        tree = TreeReprMixin._tree_label(self)
-
-        if type(self)._slot is None:
-            type(self)._slot = self
-            type(self)._shown.add(id(self))
-
-        return tree
-
-    @classmethod
-    def _tree_render_node(cls, node, prefix, connector):
-        shown = getattr(cls, "_shown", None)
-        if shown is not None:
-            shown.add(id(node))
-        lines = [f"{cls._tree_guides(prefix, connector)}{node._tree_label()}"]
-        child_prefix = prefix + (
-            "    " if connector == "\u2514\u2500\u2500 " else "\u2502   "
-        )
-        lines.extend(cls._tree_render_fields(node, child_prefix))
-        return lines
-
     @classmethod
     def _tree_render_list(cls, items, prefix):
-        shown = cls._shown
         lines = []
 
         for index, item in enumerate(items):
             last = index == len(items) - 1
             connector = "\u2514\u2500\u2500 " if last else "\u251c\u2500\u2500 "
 
-            if id(item) in shown or not cls._tree_is_node(item):
+            if not cls._tree_is_node(item):
                 lines.append(
                     f"{cls._tree_guides(prefix, connector)}"
                     f"{cls._tree_format_value(item)}"
@@ -136,16 +110,6 @@ class Symbol(TreeReprMixin):
                 continue
 
             lines.extend(cls._tree_render_node(item, prefix, connector))
-
-        return lines
-
-    @classmethod
-    def _tree_render_fields(cls, node, prefix):
-        lines = TreeReprMixin._tree_render_fields(node, prefix)
-
-        if cls._slot is node:
-            cls._shown.clear()
-            cls._slot = None
 
         return lines
 
@@ -234,6 +198,7 @@ class ReturnSymbol(Symbol):
 @dataclass(slots=True, repr=False, kw_only=True)
 class CallSymbol(Symbol):
     __children__ = ("target", "arguments")
+    _tree_skip_fields = ("ast_node", "lookup")
 
     target: IdentifierSymbol | FieldAccessSymbol
 
@@ -252,7 +217,8 @@ class IntrinsicCallSymbol(Symbol):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class VariableSymbol(Symbol):
-    __children__ = ("name", "lookup")
+    __children__ = ("name",)
+    _tree_skip_fields = ("ast_node", "lookup")
 
     name: IdentifierSymbol
     lookup: Symbol

@@ -55,6 +55,13 @@ class ExpressionBuilder(BaseBuilder):
             value=node.value,
         )
 
+    def visit_BooleanAST(self, node):
+        return self.create(
+            BooleanSymbol,
+            node,
+            value=node.value,
+        )
+
     def visit_VariableAST(self, node):
         if node.name in INTRINSICS:
             identifier = IdentifierSymbol(name=node.name)

@@ -23,7 +23,7 @@ class IntrinsicTransform(IRTransform):
 
             call_args = [
                 *chunk,
-                BooleanIR(value=is_last),
+                BooleanIR(value=is_last, type=BooleanType()),
             ]
 
             target = IdentifierIR(name=f"_Nida_print_a{len(chunk)}")
@@ -67,4 +67,5 @@ class IntrinsicTransform(IRTransform):
                 return method(node)
             else:
                 raise NidavellirInternalError(f"Unknown intrinsic: {node.target.name}")
+
         return node
