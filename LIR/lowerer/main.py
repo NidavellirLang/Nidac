@@ -7,6 +7,8 @@ from .basic_block import BlockManager
 
 @vc_args(ctx=True)
 class LIRLowererMain(LIRLowerer):
+    __no_visitor__ = True
+
     def __init__(self, ctx):
         self.module = Module()
         self.ctx = ctx
@@ -20,14 +22,9 @@ class LIRLowererMain(LIRLowerer):
         self.ctx["block_manager"] = self.block_manager
 
     def on_enter_scope(self, _):
-        print("ENTER: ", type(_))
         self.scope_manager.enter_scope()
 
         self.block_manager.enter_block()
 
     def on_exit_scope(self, node):
-        print("exit: ", type(node))
         self.scope_manager.exit_scope()
-
-    def visit(self, node):
-        pass

@@ -86,6 +86,12 @@ class Symbol(TreeReprMixin):
         if isinstance(value, Symbol):
             return cls._symbol_ref(value)
 
+        if isinstance(value, (list, tuple)):
+            # never ``repr`` the container: element ``__repr__`` expands to a
+            # full tree under ``verbose_logs``, breaking single-line rendering.
+            inner = ", ".join(cls._tree_format_value(item) for item in value)
+            return _paint(f"[{inner}]", _YELLOW)
+
         result = TreeReprMixin._tree_format_value(value)
 
         limit = cls._VALUE_MAX_LEN
@@ -95,14 +101,14 @@ class Symbol(TreeReprMixin):
         return result
 
     @classmethod
-    def _tree_render_list(cls, items, prefix):
+    def _tree_render_list(cls, items, prefix, ref=False):
         lines = []
 
         for index, item in enumerate(items):
             last = index == len(items) - 1
             connector = "\u2514\u2500\u2500 " if last else "\u251c\u2500\u2500 "
 
-            if not cls._tree_is_node(item):
+            if ref or not cls._tree_is_node(item):
                 lines.append(
                     f"{cls._tree_guides(prefix, connector)}"
                     f"{cls._tree_format_value(item)}"
@@ -113,6 +119,13 @@ class Symbol(TreeReprMixin):
 
         return lines
 
+    @classmethod
+    def _tree_ref_line(cls, name, value):
+        if isinstance(value, (list, tuple)):
+            return f"[{', '.join(cls._tree_format_value(item) for item in value)}]"
+
+        return cls._tree_format_value(value)
+
     @staticmethod
     def _symbol_ref(value):
         cls = type(value).__name__
@@ -120,6 +133,13 @@ class Symbol(TreeReprMixin):
         name = getattr(value, "name", None)
         if name is None:
             name = getattr(value, "value", None)
+
+        if isinstance(name, Symbol):
+            # numeric/string symbols carry the value in ``value``
+            inner = getattr(name, "value", None)
+            name = inner if isinstance(inner, (str, int, float, bool)) else None
+        elif name is not None and not isinstance(name, (str, int, float, bool)):
+            name = None
 
         symbol_type = getattr(value, "type", None)
 

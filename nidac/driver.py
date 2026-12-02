@@ -58,8 +58,7 @@ class Nidac:
         timer.start("Parser")
         self.parse()
         if SysArgs.stop_after == "ast":
-            timer.print()
-            return
+            return timer.print()
 
         timer.start("Import Systems")
         self.import_systems()
@@ -67,27 +66,27 @@ class Nidac:
         timer.start("Semantic Analyzer")
         self.analyze()
         if SysArgs.stop_after == "semantic":
-            return
+            return timer.print()
 
         timer.start("Type Engine")
         self.type_def()
         if SysArgs.stop_after in ("type-engine", "type-tree"):
-            return
+            return timer.print()
 
         timer.start("HIR Generator")
         self.HIRGen()
         if SysArgs.stop_after == "hir":
-            return
+            return timer.print()
 
         timer.start("LIR Generator")
         self.LIRGen()
         if SysArgs.stop_after == "lir":
-            return
+            return timer.print()
 
         timer.start("C Generator")
         self.emit_c11()
         if SysArgs.stop_after == "c":
-            return
+            return timer.print()
 
         timer.start("Binary Compiler")
         if not SysArgs.no_binary_compile:

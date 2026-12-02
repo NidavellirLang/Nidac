@@ -9,6 +9,14 @@ class BaseProcessor:
     results and derived data by.
     """
 
+    #: Every node must have a matching ``visit_<Node>``/``visit`` method; set
+    #: to ``False`` on a processor that intentionally handles only some nodes.
+    __require_visitor__ = True
+
+    #: Set on a processor that wants only the ``on_*`` lifecycle hooks: it is
+    #: kept out of dispatch entirely.
+    __no_visitor__ = False
+
     __slots__ = ("ctx",)
 
     def __init__(self, ctx):

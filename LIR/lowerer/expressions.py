@@ -10,8 +10,8 @@ class Expressions(LIRLowerer):
     __only_namespace__ = True
     targets = (ExprIR,)
 
-    def visit(self, node):
-        return node
+    # def visit(self, node):
+    #     return node
 
     def visit_IdentifierIR(self, node):
         return node.name

@@ -15,6 +15,7 @@ from semantic.symbol_types import AssignSymbol
 
 class SymbolTypeProcessor(BaseProcessor):
     __only_namespace__ = True
+    __require_visitor__ = False
     targets = (Symbol,)
 
     def visit_AssignSymbol(self, sym):
@@ -46,5 +47,5 @@ class SymbolTypeProcessor(BaseProcessor):
     def visit(self, sym):
         pass
 
-    def on_end(self):
-        print(self.ctx["symbol_tree"])
+    # def on_end(self):
+    #     print("\n".join(str(node) for node in self.ctx["symbol_tree"]))

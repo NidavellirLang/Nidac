@@ -53,12 +53,35 @@ class TreeReprMixin:
 
     _tree_skip_fields: ClassVar[tuple[str, ...]] = ()
 
+    #: Fields whose values are shared/cyclic references (``lookup``, ``uses``,
+    #: ...). They are rendered as a single reference label and never descended
+    #: into, which keeps the render terminating on cyclic graphs.
+    _tree_ref_fields: ClassVar[tuple[str, ...]] = ("lookup", "uses")
+
+    #: Ids of nodes on the current render path; siblings are still re-expanded.
+    _tree_path: ClassVar[set[int]] = set()
+
     # ------------------------- overridable hooks -------------------------
 
     @classmethod
     def _tree_is_node(cls, value: Any) -> bool:
         """Whether ``value`` is a tree node (rendered as a subtree)."""
         return is_dataclass(value) and not isinstance(value, type)
+
+    @classmethod
+    def _tree_is_ref_field(cls, name: str) -> bool:
+        """Whether a field is a reference (label only, no descent)."""
+        return name in cls._tree_ref_fields
+
+    @classmethod
+    def _tree_ref_line(cls, name: str, value: Any) -> str:
+        """Rendered line for a reference field."""
+        return f"{_paint(name, _BLUE)}: {cls._tree_format_value(value)}"
+
+    @classmethod
+    def _tree_ref_entries(cls, items: list[Any]) -> list[Any]:
+        """Reference fields whose list value should collapse to one entry."""
+        return items
 
     @classmethod
     def _tree_format_value(cls, value: Any) -> str:
@@ -68,6 +91,10 @@ class TreeReprMixin:
 
         if isinstance(value, (bool, int, float)):
             return _paint(repr(value), _MAGENTA)
+
+        if isinstance(value, TreeReprMixin):
+            # compact label; ``repr`` would expand to a full tree under -v
+            return value._tree_label()
 
         return repr(value)
 
@@ -87,6 +114,14 @@ class TreeReprMixin:
                 continue
 
             if isinstance(value, (list, tuple)):
+                if not value:
+                    continue
+
+                if self._tree_is_ref_field(field.name):
+                    parts.append(
+                        f"{_paint(field.name, _BLUE)}={self._tree_ref_line(field.name, value)}"
+                    )
+
                 continue
 
             parts.append(
@@ -136,12 +171,36 @@ class TreeReprMixin:
     ) -> list[str]:
         lines = [f"{cls._tree_guides(prefix, connector)}{node._tree_label()}"]
         child_prefix = prefix + ("    " if connector == "└── " else "│   ")
-        lines.extend(cls._tree_render_fields(node, child_prefix))
+
+        node_id = id(node)
+        if node_id in cls._tree_path:
+            return lines
+
+        cls._tree_path.add(node_id)
+
+        try:
+            lines.extend(cls._tree_render_fields(node, child_prefix))
+        finally:
+            cls._tree_path.discard(node_id)
+
         return lines
 
     @classmethod
-    def _tree_render_list(cls, items: list[Any], prefix: str) -> list[str]:
+    def _tree_render_list(
+        cls, items: list[Any], prefix: str, ref: bool = False
+    ) -> list[str]:
         lines = []
+
+        if ref:
+            for index, item in enumerate(cls._tree_ref_entries(list(items))):
+                last = index == len(items) - 1
+                connector = "└── " if last else "├── "
+                lines.append(
+                    f"{cls._tree_guides(prefix, connector)}"
+                    f"{cls._tree_format_value(item)}"
+                )
+
+            return lines
 
         for index, item in enumerate(items):
             last = index == len(items) - 1
@@ -166,12 +225,25 @@ class TreeReprMixin:
             last = index == len(entries) - 1
             connector = "└── " if last else "├── "
             child_prefix = prefix + ("    " if last else "│   ")
+            is_ref = cls._tree_is_ref_field(name)
 
             if isinstance(value, (list, tuple)):
                 lines.append(
                     f"{cls._tree_guides(prefix, connector)}{_paint(name, _BLUE)}"
                 )
-                lines.extend(cls._tree_render_list(list(value), child_prefix))
+
+                if is_ref and value:
+                    lines[-1] += f": {cls._tree_ref_line(name, value)}"
+                    continue
+
+                lines.extend(
+                    cls._tree_render_list(list(value), child_prefix, ref=is_ref)
+                )
+            elif is_ref:
+                lines.append(
+                    f"{cls._tree_guides(prefix, connector)}"
+                    f"{cls._tree_ref_line(name, value)}"
+                )
             else:
                 lines.append(
                     f"{cls._tree_guides(prefix, connector)}"

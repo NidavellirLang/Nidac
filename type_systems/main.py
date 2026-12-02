@@ -18,7 +18,7 @@ class TypeSystem:
 
         if SysArgs.dump_type_engine:
             print("===== SYMBOL TREE =====")
-            print("\n".join(map(str, self.symbol_tree)))
+            print("\n".join(str(node) for node in self.symbol_tree))
 
     def optimize(self):
         raise NotImplementedError

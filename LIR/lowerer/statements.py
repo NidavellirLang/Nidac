@@ -75,6 +75,5 @@ class Statements(LIRLowerer):
     def visit_BlockIR(self, node, childs):
         return childs.body
 
-    def visit(self, node):
-        print(type(node))
-        return node
+    # def visit(self, node):
+    #     return node

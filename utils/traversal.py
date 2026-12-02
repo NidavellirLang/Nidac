@@ -234,11 +234,13 @@ class Traversal:
     #: this so every node is handed to the processors once.
     VISIT_ONCE = False
 
-    __slots__ = ("ctx", "processors", "bucket", "seen")
+    __slots__ = ("ctx", "processors", "lifecycle_processors", "bucket", "seen")
 
     def __init__(self, ctx=None, processors=None):
         self.ctx = ctx
         self.processors = []
+        #: ``__no_visitor__`` processors: only ``on_*`` hooks, never dispatched.
+        self.lifecycle_processors = []
         self.bucket = DerivedData({})
         self.seen = set() if self.VISIT_ONCE else None
 
@@ -253,9 +255,14 @@ class Traversal:
     def init_processors(self, processors):
         for processor in processors:
             if getattr(processor, "__req_ctx__", False):
-                self.processors.append(processor(ctx=self.ctx))
+                instance = processor(ctx=self.ctx)
             else:
-                self.processors.append(processor())
+                instance = processor()
+
+            if getattr(instance, "__no_visitor__", False):
+                self.lifecycle_processors.append(instance)
+            else:
+                self.processors.append(instance)
 
     def get_namespace(self, processor):
         if not getattr(processor, "__only_namespace__", False):
@@ -306,10 +313,13 @@ class Traversal:
             generic = getattr(processor, "visit", None)
 
             if specific is None and generic is None:
-                raise NidavellirInternalError(
-                    f"Visitor {type(processor).__name__} does not handle "
-                    f"{type(node).__name__}"
-                )
+                if getattr(processor, "__require_visitor__", True):
+                    raise NidavellirInternalError(
+                        f"Visitor {type(processor).__name__} does not handle "
+                        f"{type(node).__name__}"
+                    )
+
+                continue
 
             matching.append((processor, specific, generic))
 
@@ -545,7 +555,13 @@ class Traversal:
     # ------------------------------------------------------------------
 
     def call_processor_fn(self, name, *args):
-        for processor in self.processors:
+        processors = self.processors
+        lifecycle = self.lifecycle_processors
+
+        if lifecycle:
+            processors = (*processors, *lifecycle)
+
+        for processor in processors:
             fn = getattr(processor, name, None)
 
             if fn is not None:
