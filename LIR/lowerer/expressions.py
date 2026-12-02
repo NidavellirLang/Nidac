@@ -69,6 +69,17 @@ class Expressions(LIRLowerer):
 
         return binary_op
 
+    @v_args(childs=True)
+    def visit_UnaryOpIR(self, node, childs):
+        unary_op = Unary(
+            op=node.op,
+            operand=childs.operand,
+            id=self.alloc(),
+            type=node.type,
+        )
+
+        return unary_op
+
     def visit_VariableIR(self, node):
         name = node.name
         if isinstance(name, IdentifierIR):

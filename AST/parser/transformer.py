@@ -167,9 +167,7 @@ class ASTTranslator(LarkLoader.Transformer):
         if isinstance(op, Token):
             op = str(op)
 
-        mapping = (
-            self.COMPARE_OP_MAP if enum_cls is BinaryOp else self.UNARY_OP_MAP
-        )
+        mapping = self.COMPARE_OP_MAP if enum_cls is BinaryOp else self.UNARY_OP_MAP
         if not isinstance(op, str):
             op = self.OP_TOKEN_MAP.get(op, op)
         result = mapping.get(op)
@@ -336,7 +334,7 @@ class ASTTranslator(LarkLoader.Transformer):
             identifier = self._create(IdentifierAST, name, name=str(name))
             formatted_args.append(
                 self._create(
-                    DeclareAST,
+                    StorageDeclarationAST,
                     type or identifier,
                     identifier,
                     target=identifier,
@@ -357,7 +355,7 @@ class ASTTranslator(LarkLoader.Transformer):
             type = None
 
         formatted_target = self._create(
-            DeclareAST,
+            StorageDeclarationAST,
             target,
             target=target,
             type=type,
@@ -584,7 +582,7 @@ class ASTTranslator(LarkLoader.Transformer):
     def declaration(self, children):
         type, name = children
         return self._create(
-            DeclareAST,
+            StorageDeclarationAST,
             type,
             name,
             type=type,

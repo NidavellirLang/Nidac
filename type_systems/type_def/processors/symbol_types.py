@@ -25,6 +25,7 @@ class SymbolTypeProcessor(BaseProcessor):
                 sym.type = value.type
 
             if sym.type is None:
+                raise Exception(sym.uses)
                 raise NidavellirNotImplementedError(
                     f"Type inference for {type(sym).__name__} is not implemented",
                     getattr(sym.ast_node, "line", None),

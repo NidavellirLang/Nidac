@@ -130,7 +130,7 @@ class DefinitionAST(StmtAST):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class DeclareAST(StmtAST):
+class StorageDeclarationAST(StmtAST):
     __children__ = ("target",)
 
     target: IdentifierAST | FieldAccessAST
@@ -151,7 +151,7 @@ class ForAST(StmtAST):
     __scope__ = True
     __children__ = ("target", "source", "body")
 
-    target: DeclareAST
+    target: StorageDeclarationAST
     source: ExprAST
     body: list
 

@@ -86,11 +86,27 @@ class ExpressionBuilder(BaseBuilder):
         op = node.op
         return self.create(BinaryOpSymbol, node, op=op, **childs)
 
+    @v_args(childs=True)
+    def visit_UnaryOpAST(self, node, childs):
+        op = node.op
+        return self.create(UnaryOpSymbol, node, op=op, **childs)
+
     def _check_intrinsic(self, function_target):
         if not isinstance(function_target, IdentifierAST):
             return False
 
         return function_target.name in INTRINSICS
+
+    def _link_call_args(self, args, target_fn):
+        target_len = len(target_fn.args)
+        if len(args) != target_len:
+            raise NidavellirTypeError(
+                f"Function '{target_fn.name}' expects {target_len} arguments, got {len(args)}",
+                args[0].line,
+            )
+
+        for i, arg in enumerate(args):
+            target_fn.args[i].uses.append(arg)
 
     @v_args(childs=True)
     def visit_CallAST(self, node, childs):
@@ -108,6 +124,8 @@ class ExpressionBuilder(BaseBuilder):
                 lookup=lk,
                 **childs,
             )
+
+            self._link_call_args(childs.arguments, lk)
 
             lk.uses.append(symbol)
             return symbol

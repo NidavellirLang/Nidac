@@ -5,6 +5,11 @@ from language.types import Type
 from language.binaryops import *
 
 
+@dataclass(slots=True, repr=False, kw_only=True)
+class Instruction(LIROperation):
+    pass
+
+
 @dataclass(slots=True)
 class LIRSequence(LIR):
     instructions: list[Instruction] = dc_field(default_factory=list)
@@ -14,11 +19,6 @@ class LIRSequence(LIR):
 
     def extend(self, instructions):
         self.instructions.extend(instructions)
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class Instruction(LIROperation):
-    pass
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -45,6 +45,15 @@ class Call(Instruction):
     function: Value
     args: list[Value] = dc_field(default_factory=list)
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class Unary(Instruction):
+    id: int
+    type: Type
+
+    op: UnaryOp
+    value: Value
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
