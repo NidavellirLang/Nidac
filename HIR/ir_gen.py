@@ -55,19 +55,18 @@ class IRGen:
         new_args = []
 
         for arg in args:
-            if not isinstance(arg, AssignAST):
+            if not isinstance(arg, StorageDeclarationAST):
                 raise NidavellirInternalError(
-                    f"Function args must be AssignAST or SelfAST, got {type(arg).__name__}"
+                    f"Function args must be StorageDeclarationAST or SelfAST, got {type(arg).__name__}"
                 )
 
             lk = self.get_lk(arg)
-            value = self.gen_expr(arg.value) if arg.value is not None else NoneIR()
 
             new_args.append(
                 self._create_function_arg(
-                    lk.name,
+                    lk.target,
                     lk.type,
-                    value,
+                    None,
                     self.get_id(arg),
                 )
             )

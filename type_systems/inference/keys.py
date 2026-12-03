@@ -1,0 +1,37 @@
+from dataclasses import dataclass, field
+from itertools import count
+
+from enum import Enum
+from typing import Optional
+from language.types import Type
+from utils.errors import NidavellirError
+
+
+class QueryKind(Enum):
+    TYPE_OF_EXPRESSION = "type_of_expression"
+    TYPE_OF_SYMBOL = "type_of_symbol"
+    FUNCTION_SIGNATURE = "function_signature"
+    TYPE_OF_CALL = "type_of_call"
+
+
+@dataclass(frozen=True, slots=True)
+class QueryKey:
+    kind: QueryKind
+    target_id: int
+
+
+@dataclass(slots=True, kw_only=True)
+class QueryResult:
+    type: Optional[Type] = None
+    error: Optional[NidavellirError] = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None
+
+
+@dataclass(eq=False, slots=True)
+class TypeVar:
+    name: str
+    id: int
+    binding: Type | TypeVar | None = None

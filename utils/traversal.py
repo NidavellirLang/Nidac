@@ -466,12 +466,9 @@ class Traversal:
             if required_namespaces is not None:
                 requested.intersection_update(required_namespaces)
 
-            if requested or interested - {None}:
-                child_results = ChildResults(
-                    self.process_children(node, current, interested - {None})
-                )
-            else:
-                child_results = ChildResults({})
+            child_results = ChildResults(
+                self.process_children(node, current, None)
+            )
 
             result = {}
 
