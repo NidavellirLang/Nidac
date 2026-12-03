@@ -1,6 +1,6 @@
 from language.types import *
 from utils.errors import *
-from .keys import TypeVar
+from ..query.keys import TypeVar
 from .constraints import *
 
 

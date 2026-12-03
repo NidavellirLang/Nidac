@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from language import BinaryOp, UnaryOp
 from language.types import Type
-from .keys import TypeVar
+from ..query.keys import TypeVar
 
 
 @dataclass(slots=True)

@@ -1,6 +1,6 @@
-from dataclasses import dataclass, field
-from itertools import count
+from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 from language.types import Type

@@ -1,3 +1,6 @@
+from utils import SysArgs, ExecutionTimer
+from utils.errors import NidavellirFileNotFoundError
+
 from pathlib import Path
 
 from AST import Parser
@@ -8,8 +11,6 @@ from HIR import IRProcessor
 from LIR import LIRProcessor
 from backend.C import C_Gen
 from backend.C import HeaderGenerator
-from utils import SysArgs, ExecutionTimer
-from utils.errors import NidavellirFileNotFoundError
 from .gcc import compile_c_file, run_compiled_file
 from .context import CompilerContext
 import sys

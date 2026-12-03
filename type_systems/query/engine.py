@@ -3,7 +3,7 @@ from semantic.symbol_types import Symbol
 from .context import QueryContext
 from .keys import QueryKey, QueryResult, TypeVar, QueryKind
 from .query import QueryState
-from .solver import ConstraintSolver
+from ..inference.solver import ConstraintSolver
 
 
 class QueryCycleError(NidavellirInternalError):

@@ -1,5 +1,7 @@
 import time
 
+init_time = time.perf_counter()
+
 
 class ExecutionTimer:
     def __init__(self):
@@ -48,3 +50,4 @@ class ExecutionTimer:
         end_time = time.perf_counter()
 
         print(f"\nTotal: {end_time-self.start_time:.3f} seconds\n")
+        print(f"Runing Time: {end_time-init_time:.3f} seconds\n")
