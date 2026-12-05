@@ -15,12 +15,7 @@ class ConstraintSolver:
 
     def add_operator(self, op, left, right, result, line=None):
         self.constraints.append(
-            OperatorConstraint(
-                op=op,
-                left=left,
-                right=right,
-                result=result,
-            )
+            OperatorConstraint(op=op, left=left, right=right, result=result, line=line)
         )
 
     def add_unary(self, op, operand, result, line=None):

@@ -1,8 +1,10 @@
+from HIR.irs import BlockIR, FunctionIR, ReturnIR, StmtIR, StmtExprIR
+from utils.errors import NidavellirError, NidavellirNameError
+from utils.traversal import v_args, vc_args
+
+from ..lirs import Alloca, Function, Return, Store
 from .base import LIRLowerer
-from utils.traversal import vc_args, v_args
-from utils.errors import *
-from HIR.irs import *
-from ..lirs import *
+from .buffer import InstructionBuffer
 
 
 @vc_args(ctx=True)
@@ -12,27 +14,45 @@ class Statements(LIRLowerer):
 
     @v_args(childs=True)
     def visit_DeclareIR(self, node, childs):
-        sequence = LIRSequence()
-        sequence.append(
-            alloca := Alloca(id=self.alloc(), type=node.type),
-        )
-        sequence.append(
-            Store(value=childs.value, pointer=alloca),
-        )
+        sequence = InstructionBuffer()
+
+        alloca = Alloca(id=self.alloc(), type=node.type)
+        sequence.append(alloca)
+
+        value = self.materialize(childs.value, sequence)
+        sequence.append(Store(pointer=alloca, value=value))
 
         self.scope_manager.add(childs.target, alloca)
         self.block_manager.add_sequence(sequence)
+
         return sequence
 
     @v_args(childs=True)
     def visit_AssignIR(self, node, childs):
-        # raise Exception(childs)
-        st = Store(value=childs.value, pointer=childs.target)
-        self.block_manager.add_instruction(st)
-        return st
+        target = childs.target
+
+        if isinstance(target, str):
+            try:
+                target = self.scope_manager.get(target)
+            except KeyError:
+                raise NidavellirNameError(f"Variable '{target}' not found") from None
+
+        store = Store(
+            pointer=target,
+            value=self.materialize(childs.value),
+        )
+        self.block_manager.add_instruction(store)
+
+        return store
 
     @v_args(childs=True)
     def visit_FunctionIR(self, node, childs):
+        if self.block_manager.has_open_block():
+            self.block_manager.terminate(Return(value=None))
+
+        for index, arg in enumerate(childs.args):
+            arg.index = index
+
         func = Function(
             name=node.name,
             args=childs.args,
@@ -48,24 +68,17 @@ class Statements(LIRLowerer):
         else:
             self.module.functions.append(func)
             self.scope_manager.add_function(node.name, func)
+
         return func
 
     @v_args(childs=True)
     def visit_ReturnIR(self, node, childs):
-        main_sequence = LIRSequence()
-        val = None
-        if isinstance(childs.value, Instruction):
-            main_sequence.append(
-                load := Load(
-                    pointer=childs.value, type=childs.value.type, id=self.alloc()
-                )
-            )
-            val = load
+        value = childs.value
 
-        else:
-            val = childs.value
+        if value is not None:
+            value = self.materialize(value)
 
-        self.block_manager.terminate(ret := Return(value=val))
+        self.block_manager.terminate(ret := Return(value=value))
         return ret
 
     @v_args(childs=True)
@@ -75,6 +88,3 @@ class Statements(LIRLowerer):
     @v_args(childs=True)
     def visit_BlockIR(self, node, childs):
         return childs.body
-
-    # def visit(self, node):
-    #     return node

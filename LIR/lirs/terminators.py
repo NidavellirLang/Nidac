@@ -1,11 +1,11 @@
 from dataclasses import dataclass
 
-from .base import LIROperation
+from .instructions import Instruction
 from .values import Value
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Terminator(LIROperation):
+class Terminator(Instruction):
     pass
 
 

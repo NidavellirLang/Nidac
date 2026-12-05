@@ -1,37 +1,29 @@
 from dataclasses import dataclass, field as dc_field
-from .base import LIROperation, LIR
-from .values import Value
+
+from language.binaryops import BinaryOp, UnaryOp
 from language.types import Type
-from language.binaryops import *
+
+from .values import Value
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Instruction(LIROperation):
+class Instruction(Value):
+    id: int | None = None
+    type: Type | None = None
+
+    @property
+    def produces_value(self) -> bool:
+        return self.id is not None
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class Alloca(Instruction):
     pass
-
-
-@dataclass(slots=True)
-class LIRSequence(LIR):
-    instructions: list[Instruction] = dc_field(default_factory=list)
-
-    def append(self, instruction: Instruction):
-        self.instructions.append(instruction)
-
-    def extend(self, instructions):
-        self.instructions.extend(instructions)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Load(Instruction):
     pointer: Value
-    type: Type
-    id: int
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class Alloca(Instruction):
-    id: int
-    type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -44,23 +36,16 @@ class Store(Instruction):
 class Call(Instruction):
     function: Value
     args: list[Value] = dc_field(default_factory=list)
-    type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Unary(Instruction):
-    id: int
-    type: Type
-
     op: UnaryOp
-    value: Value
+    operand: Value
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Binary(Instruction):
-    id: int
-    type: Type
-
     left: Value
     op: BinaryOp
     right: Value
@@ -68,9 +53,6 @@ class Binary(Instruction):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Compare(Instruction):
-    id: int
-    type: Type
-
     left: Value
     op: BinaryOp
     right: Value

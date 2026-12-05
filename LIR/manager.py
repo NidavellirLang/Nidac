@@ -1,25 +1,26 @@
-from utils.traversal import Parent, Traversal
+from utils.traversal import Traversal
+
 from .pipeline import DEFAULT_LOWERS, DEFAULT_PASSES
 
 
-class HIRVisitor(Traversal):
+class LoweringTraversal(Traversal):
     PROCESSORS = DEFAULT_LOWERS
 
 
 class LIRProcessor:
-    def __init__(self, HIRs, ctx):
-        self.hirs = HIRs
+    def __init__(self, hirs, ctx):
+        self.hirs = hirs
         self.ctx = ctx
 
         self.module = None
 
     def run_lowers(self):
-        self.visitor = HIRVisitor(ctx=self.ctx)
-        self.visitor.run(self.hirs)
-        if "lir_module" not in self.ctx:
-            return []
+        self.ctx["hirs"] = self.hirs
 
-        return self.ctx["lir_module"]
+        self.visitor = LoweringTraversal(ctx=self.ctx)
+        self.visitor.run(self.hirs)
+
+        return self.ctx.get("lir_module", [])
 
     def run_passes(self):
         pass

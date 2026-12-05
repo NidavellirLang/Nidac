@@ -1,6 +1,4 @@
-import time
-
-init_time = time.perf_counter()
+import time, psutil, os
 
 
 class ExecutionTimer:
@@ -50,4 +48,8 @@ class ExecutionTimer:
         end_time = time.perf_counter()
 
         print(f"\nTotal: {end_time-self.start_time:.3f} seconds\n")
-        print(f"Runing Time: {end_time-init_time:.3f} seconds\n")
+
+        process = psutil.Process(os.getpid())
+        uptime = time.time() - process.create_time()
+
+        print(f"Runing Time: {uptime:.3f} seconds")

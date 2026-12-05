@@ -1,18 +1,27 @@
-from language.types import *
-from .base import LIR
+from dataclasses import dataclass
+
+from language.types import Type
+
+from .base import LIRNode
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Value(LIR):
+class Value(LIRNode):
     id: int
     type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Argument(Value):
-    index: int
+    name: str
+    index: int = -1
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class Constant(Value):
-    value: int | float | bool | str
+    value: int | float | bool | str | None
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class FunctionRef(Value):
+    name: str
