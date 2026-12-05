@@ -382,7 +382,10 @@ class Traversal:
 
         node_info = ""
         if node is not None:
-            node_info = f" while visiting node {type(node).__name__}"
+            node_type = type(node).__name__
+            node_id = getattr(node, "node_id", None)
+            node_id_info = f"(node_id={node_id})" if node_id is not None else ""
+            node_info = f" while visiting node {node_type} {node_id_info}".strip()
 
         visitor_info = ""
         if visitor_name is not None:

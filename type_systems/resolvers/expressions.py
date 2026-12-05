@@ -42,6 +42,7 @@ class ExpressionResolver:
             )
             if not result.ok:
                 raise result.error
+
             return QueryResult(type=result.type)
 
         if declared is None:
@@ -52,9 +53,44 @@ class ExpressionResolver:
     def AssignSymbol(self, query, symbol):
         declared = symbol.declared
         assert declared is not None
-        return query(
-            QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=declared.node_id)
+
+        declared_result = query(
+            QueryKey(
+                kind=QueryKind.TYPE_OF_EXPRESSION,
+                target_id=declared.node_id,
+            )
         )
+
+        if not declared_result.ok:
+            raise declared_result.error
+
+        if symbol.value is not None:
+            value_result = query(
+                QueryKey(
+                    kind=QueryKind.TYPE_OF_EXPRESSION,
+                    target_id=symbol.value.node_id,
+                )
+            )
+
+            if not value_result.ok:
+                raise value_result.error
+
+            query.add_equality(
+                declared_result.type,
+                value_result.type,
+                line=symbol.ast_node.line,
+            )
+
+        if symbol.type is None:
+            symbol.type = query.create_type_var(name=f"assign_{symbol.node_id}")
+
+        query.add_equality(
+            declared_result.type,
+            symbol.type,
+            line=symbol.ast_node.line,
+        )
+
+        return declared_result
 
     _ARITH_OPS = (BinaryOp.ADD, BinaryOp.SUB, BinaryOp.MUL, BinaryOp.DIV, BinaryOp.MOD)
     _LOGIC_OPS = (BinaryOp.AND, BinaryOp.OR)
@@ -117,12 +153,12 @@ class ExpressionResolver:
             )
             if not val_result.ok:
                 if isinstance(val_result.error, QueryCycleError):
-                    query.add_equality(ret_type, val_result.type)
+                    query.add_equality(ret_type, val_result.type, line=symbol.ast_node.line)
                     continue
 
                 raise val_result.error
 
-            query.add_equality(ret_type, val_result.type)
+            query.add_equality(ret_type, val_result.type, line=symbol.ast_node.line)
 
         if isinstance(ret_type, Type) and not ret_type.is_user_defined:
             if not symbol.returned:

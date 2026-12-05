@@ -11,7 +11,7 @@ class ConstraintSolver:
         self.bindings = {}
 
     def add_equality(self, left, right, line=None):
-        self.constraints.append(EqualityConstraint(left=left, right=right))
+        self.constraints.append(EqualityConstraint(left=left, right=right, line=line))
 
     def add_operator(self, op, left, right, result, line=None):
         self.constraints.append(
@@ -78,7 +78,7 @@ class ConstraintSolver:
         self.bindings[typ.id] = resolved
         return resolved
 
-    def unify(self, left, right):
+    def unify(self, left, right, line=None):
         left = self.resolve(left)
         right = self.resolve(right)
 
@@ -91,14 +91,14 @@ class ConstraintSolver:
             return
 
         if type(left) is not type(right):
-            raise NidavellirTypeError(f"Cannot unify {left} with {right}")
+            raise NidavellirTypeError(f"Cannot unify {left} with {right}", line=line)
 
     def solve(self):
         pending = []
 
         for constraint in self.constraints:
             if isinstance(constraint, EqualityConstraint):
-                self.unify(constraint.left, constraint.right)
+                self.unify(constraint.left, constraint.right, constraint.line)
 
             elif isinstance(constraint, OperatorConstraint):
                 left = self.resolve(constraint.left)

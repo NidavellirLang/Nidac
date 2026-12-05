@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from language import BinaryOp, UnaryOp
 from language.types import Type
+from utils.errors import Line
 from ..query.keys import TypeVar
 
 
@@ -8,6 +9,7 @@ from ..query.keys import TypeVar
 class EqualityConstraint:
     left: Type | TypeVar
     right: Type | TypeVar
+    line: Line
 
     def apply(self, solver):
         solver.unify(self.left, self.right)
@@ -19,6 +21,7 @@ class OperatorConstraint:
     left: Type | TypeVar
     right: Type | TypeVar
     result: Type | TypeVar
+    line: Line
 
     def apply(self, solver):
         solver.resolve_binary_operator(
@@ -34,6 +37,7 @@ class UnaryOperatorConstraint:
     op: UnaryOp
     operand: Type | TypeVar
     result: Type | TypeVar
+    line: Line
 
     def apply(self, solver):
         solver.resolve_unary_operator(
