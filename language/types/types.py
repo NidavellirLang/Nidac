@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field as dc_field
-import re
+from typing import Any
 
 from utils.tree_utils import TreeReprMixin, _paint, _CYAN, _MAGENTA
 
@@ -36,9 +36,20 @@ class BooleanType(Type):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
-class FunctionRefType(Type):
+class CallableType(Type):
+    pass
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
+class FunctionRefType(CallableType):
     return_type: Type
     args_type: list[Type] = dc_field(default_factory=list)
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
+class IntrinsicCallableType(CallableType):
+    params: Any
+    return_type: Any
 
 
 @dataclass(repr=False, slots=True, kw_only=True)

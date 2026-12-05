@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Optional
 from language.types import Type
 from utils.errors import NidavellirError
+from utils.tree_utils import TreeReprMixin
 
 
 class QueryKind(Enum):
@@ -31,7 +32,7 @@ class QueryResult:
 
 
 @dataclass(eq=False, slots=True)
-class TypeVar:
+class TypeVar(TreeReprMixin):
     name: str
     id: int
     binding: Type | TypeVar | None = None

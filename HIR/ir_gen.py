@@ -37,7 +37,8 @@ class IRGen:
         return lk
 
     def _create_function_arg(self, name, type, default, id):
-        return ParameterIR(name=name, type=type, default=default, node_id=id)
+        assert isinstance(name, IdentifierSymbol)
+        return ParameterIR(name=name.name, type=type, default=default, node_id=id)
 
     def _create_self_arg(self, ast):
         lk = self.get_lk(ast)
@@ -159,7 +160,8 @@ class IRGen:
     def gen_FunctionAST(self, ast):
         lk = self.get_lk(ast)
 
-        name = lk.name
+        assert isinstance(lk.name, IdentifierSymbol)
+        name = lk.name.name
         type = lk.type
 
         # is_called = lk.is_called
@@ -281,7 +283,7 @@ class IRGen:
 
     def gen_VariableAST(self, ast):
         lk = self.get_lk(ast)
-        name = lk.name.name
+        name = lk.name
         type = lk.type
 
         return VariableIR(
@@ -292,7 +294,7 @@ class IRGen:
         lk = self.get_lk(ast)
 
         type = lk.type
-        intrinsic = lk.target.lookup
+        intrinsic = lk.target.Intrinsic
 
         name = intrinsic.name
         target = IdentifierIR(name=name)

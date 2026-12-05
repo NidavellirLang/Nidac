@@ -45,6 +45,9 @@ class ParamsType:
         if min_t is not None and max_t is not None and min_t > max_t:
             raise ValueError("min_t cannot exceed max_t")
 
+        if not isinstance(type, IntrinsicType):
+            raise ValueError("type must be an IntrinsicType")
+
         self.type = type
         self.min_t = min_t
         self.max_t = max_t

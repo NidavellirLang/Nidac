@@ -1,4 +1,5 @@
 from language.types import *
+from language import BinaryOp, UnaryOp
 from utils.errors import *
 from ..query.keys import TypeVar
 from .constraints import *
@@ -10,16 +11,58 @@ class ConstraintSolver:
         self.bindings = {}
 
     def add_equality(self, left, right, line=None):
-        self.constraints.append(EqualityConstraint(left=left, right=right, line=line))
+        self.constraints.append(EqualityConstraint(left=left, right=right))
 
     def add_operator(self, op, left, right, result, line=None):
         self.constraints.append(
-            OperatorConstraint(op=op, left=left, right=right, result=result, line=line)
+            OperatorConstraint(
+                op=op,
+                left=left,
+                right=right,
+                result=result,
+            )
         )
 
     def add_unary(self, op, operand, result, line=None):
         self.constraints.append(
-            UnaryOperatorConstraint(op=op, operand=operand, result=result, line=line)
+            UnaryOperatorConstraint(
+                op=op,
+                operand=operand,
+                result=result,
+                line=line,
+            )
+        )
+
+    def _operator_result(self, op, left, right, line=None):
+        if op in BinaryOp.compare_ops():
+            return BooleanType()
+
+        if op in (BinaryOp.AND, BinaryOp.OR):
+            if isinstance(left, BooleanType) and isinstance(right, BooleanType):
+                return BooleanType()
+
+        elif op in (
+            BinaryOp.ADD,
+            BinaryOp.SUB,
+            BinaryOp.MUL,
+            BinaryOp.DIV,
+            BinaryOp.MOD,
+        ):
+            if isinstance(left, (IntType, FloatType)) and isinstance(
+                right, (IntType, FloatType)
+            ):
+                if isinstance(left, FloatType) or isinstance(right, FloatType):
+                    return FloatType()
+
+                if op == BinaryOp.DIV:
+                    return FloatType()
+
+                return IntType()
+
+        raise NidavellirTypeError(
+            f"Invalid operands for operator '{op}': "
+            f"{type(left).__name__} and {type(right).__name__}",
+            line=line,
         )
 
     def resolve(self, typ):
@@ -51,21 +94,43 @@ class ConstraintSolver:
             raise NidavellirTypeError(f"Cannot unify {left} with {right}")
 
     def solve(self):
-        for constraint in self.constraints:
-            constraint.apply(self)
+        pending = []
 
-        self.constraints.clear()
+        for constraint in self.constraints:
+            if isinstance(constraint, EqualityConstraint):
+                self.unify(constraint.left, constraint.right)
+
+            elif isinstance(constraint, OperatorConstraint):
+                left = self.resolve(constraint.left)
+                right = self.resolve(constraint.right)
+
+                if isinstance(left, TypeVar) or isinstance(right, TypeVar):
+                    pending.append(constraint)
+                    continue
+
+                result = self._operator_result(
+                    constraint.op,
+                    left,
+                    right,
+                    getattr(constraint, "line", None),
+                )
+
+                self.unify(constraint.result, result)
+
+            elif isinstance(constraint, UnaryOperatorConstraint):
+                pending.append(constraint)
+
+        self.constraints = pending
 
     def _resolve(self, typ):
-        while isinstance(typ, TypeVar) and typ.binding is not None:
-            typ = typ.binding
-
-        return typ
+        return self.resolve(typ)
 
     def finalize(self, typ):
-        typ = self._resolve(typ)
+        typ = self.resolve(typ)
+
         if isinstance(typ, TypeVar):
-            return typ.binding if typ.binding is not None else typ
+            return typ
+
         if isinstance(typ, FunctionRefType):
             return FunctionRefType(
                 return_type=self.finalize(typ.return_type),
@@ -73,4 +138,5 @@ class ConstraintSolver:
                 is_user_defined=typ.is_user_defined,
                 ptr=typ.ptr,
             )
+
         return typ

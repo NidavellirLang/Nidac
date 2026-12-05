@@ -21,6 +21,13 @@ class Function(LIR):
     type: Type
 
 
+@dataclass(slots=True, repr=False, kw_only=True)
+class FunctionArg(LIR):
+    name: str
+    type: Type
+    id: int
+
+
 @dataclass(repr=False, slots=True, kw_only=True)
 class Module(LIR):
     # TODO: impl import and globals

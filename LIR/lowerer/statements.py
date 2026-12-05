@@ -34,7 +34,7 @@ class Statements(LIRLowerer):
     @v_args(childs=True)
     def visit_FunctionIR(self, node, childs):
         func = Function(
-            name=node.name.name,
+            name=node.name,
             args=childs.args,
             blocks=self.block_manager.clear_and_get_blocks(),
             type=node.type,
@@ -47,7 +47,8 @@ class Statements(LIRLowerer):
             self.module.initializer = func
         else:
             self.module.functions.append(func)
-            self.scope_manager.add_function(node.name.name, func)
+            self.scope_manager.add_function(node.name, func)
+        return func
 
     @v_args(childs=True)
     def visit_ReturnIR(self, node, childs):

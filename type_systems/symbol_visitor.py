@@ -1,5 +1,6 @@
 from utils.traversal import Parent, Traversal, vc_args
 from utils import SysArgs
+from utils.errors import *
 from .query import QueryEngine, QueryKind, QueryKey
 from .resolvers import RESOLVERS
 
@@ -19,6 +20,9 @@ class TypeDefVisitor:
         self.finalize_waiters = []
 
     def visit(self, sym):
+        if sym.node_id is None:
+            raise NidavellirInternalError(f"Symbol node_id is None: {sym}")
+
         self.engine.execute(
             QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=sym.node_id)
         )

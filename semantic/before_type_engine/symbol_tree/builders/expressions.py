@@ -2,7 +2,7 @@ from AST.base import *
 from utils.errors import *
 
 from ....symbol_types import *
-from ....intrinsics import INTRINSICS
+from language import IntrinsicRegistry
 from ...helpers import v_args
 from .base import BaseBuilder
 
@@ -63,13 +63,12 @@ class ExpressionBuilder(BaseBuilder):
         )
 
     def visit_VariableAST(self, node):
-        if node.name in INTRINSICS:
-            identifier = IdentifierSymbol(name=node.name)
+        if node.name in IntrinsicRegistry:
             return self.create(
-                VariableSymbol,
+                IntrinsicVarSymbol,
                 node,
-                name=identifier,
-                lookup=INTRINSICS[node.name],
+                name=node.name,
+                Intrinsic=IntrinsicRegistry[node.name],
             )
 
         lk = self.get_variable_target(node)
@@ -77,7 +76,7 @@ class ExpressionBuilder(BaseBuilder):
         return self.create(
             VariableSymbol,
             node,
-            name=lk.target if hasattr(lk, "target") else lk.name,
+            name=node.name,
             lookup=lk,
         )
 
@@ -95,14 +94,14 @@ class ExpressionBuilder(BaseBuilder):
         if not isinstance(function_target, IdentifierAST):
             return False
 
-        return function_target.name in INTRINSICS
+        return function_target.name in IntrinsicRegistry
 
-    def _link_call_args(self, args, target_fn):
+    def _link_call_args(self, args, target_fn, call_line):
         target_len = len(target_fn.args)
         if len(args) != target_len:
             raise NidavellirTypeError(
-                f"Function '{target_fn.name}' expects {target_len} arguments, got {len(args)}",
-                args[0].line,
+                f"Function '{target_fn.name.name}' expects {target_len} arguments, got {len(args)}",
+                call_line,
             )
 
         for i, arg in enumerate(args):
@@ -112,7 +111,7 @@ class ExpressionBuilder(BaseBuilder):
     def visit_CallAST(self, node, childs):
         if isinstance(node.target, VariableAST):
             variablesym = childs["target"]
-            if isinstance(variablesym.lookup, IntrinsicAST):
+            if isinstance(variablesym, IntrinsicVarSymbol):
                 return self.create(IntrinsicCallSymbol, node, **childs)
 
             name = node.target.name
@@ -125,7 +124,7 @@ class ExpressionBuilder(BaseBuilder):
                 **childs,
             )
 
-            self._link_call_args(childs.arguments, lk)
+            self._link_call_args(childs.arguments, lk, node.line)
 
             lk.uses.append(symbol)
             return symbol

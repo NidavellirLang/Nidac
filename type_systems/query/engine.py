@@ -19,6 +19,8 @@ class QueryEngine:
         self.solver = ConstraintSolver()
         self.registry = {}
 
+        self._type_var_counter = 0
+
     def get_symbol(self, id):
         symbol = self.table.lookup_symbol_id(id)
         return symbol
@@ -28,6 +30,9 @@ class QueryEngine:
 
     def add_equality(self, left, right, line=None):
         self.solver.add_equality(left, right, line)
+
+    def add_operator(self, op, left, right, result, line=None):
+        self.solver.add_operator(op, left, right, result, line)
 
     def create_type_var(self, name=None):
         self._type_var_counter += 1
@@ -60,14 +65,14 @@ class QueryEngine:
             result = processor(self, key)
             if not isinstance(result, QueryResult):
                 raise NidavellirInternalError(
-                    f"Processor for '{key.kind}' must return QueryResult"
+                    f"Processor for '{key.kind}' must return QueryResult : {result}"
                 )
         except QueryCycleError as e:
             self.qcontext.set_state(key, QueryState.FAILED)
             raise e
         except Exception as e:
             self.qcontext.set_state(key, QueryState.FAILED)
-            raise e
+            raise
             return QueryResult(error=e)
 
         self.qcontext.cache_write(key, result)

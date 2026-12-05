@@ -44,7 +44,7 @@ class ExprIR(IR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
-class ParameterIR(IR):
+class ParameterIR(ExprIR):
     __children__ = (Child("default", optional=True),)
 
     name: str

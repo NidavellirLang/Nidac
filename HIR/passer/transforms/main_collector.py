@@ -39,7 +39,7 @@ class CollectMain(IRTransform):
         )
         module_stmts.append(
             FunctionIR(
-                name=IdentifierSymbol(name="main"),
+                name="main",
                 args=[],
                 body=main_stmts,
                 type=int_type,

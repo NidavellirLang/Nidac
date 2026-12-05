@@ -275,7 +275,8 @@ class Traversal:
 
         if cls is object:
             raise NidavellirInternalError(
-                f"Namespace base not found for {type(processor).__name__}"
+                f"Namespace base not found for {type(processor).__name__} "
+                f"(module={type(processor).__module__})"
             )
 
         return cls
@@ -316,7 +317,8 @@ class Traversal:
                 if getattr(processor, "__require_visitor__", True):
                     raise NidavellirInternalError(
                         f"Visitor {type(processor).__name__} does not handle "
-                        f"{type(node).__name__}"
+                        f"node type {type(node).__name__} "
+                        f"(looking for visit method '{name}')"
                     )
 
                 continue
@@ -375,8 +377,16 @@ class Traversal:
 
         return child_results
 
-    def calculate_children(self, namespace, children_response):
+    def calculate_children(self, namespace, children_response, node=None, visitor_name=None):
         final = {}
+
+        node_info = ""
+        if node is not None:
+            node_info = f" while visiting node {type(node).__name__}"
+
+        visitor_info = ""
+        if visitor_name is not None:
+            visitor_info = f" by visitor {visitor_name}"
 
         for child_name, child_response in children_response.items():
             if isinstance(child_response, list):
@@ -387,7 +397,8 @@ class Traversal:
 
                     if value is None:
                         raise NidavellirInternalError(
-                            f"Child result required for '{child_name}'"
+                            f"Visitor {namespace!r}{visitor_info} did not produce a result "
+                            f"for child '{child_name}'{node_info}"
                         )
 
                     response.append(value)
@@ -399,7 +410,8 @@ class Traversal:
 
             if value is None:
                 raise NidavellirInternalError(
-                    f"Child result required for '{child_name}'"
+                    f"Visitor {namespace!r}{visitor_info} did not produce a result "
+                    f"for child '{child_name}'{node_info}"
                 )
 
             final[child_name] = value
@@ -458,6 +470,7 @@ class Traversal:
                 if namespace is None:
                     raise NidavellirInternalError(
                         f"{type(processor).__name__} requires child results "
+                        f"for node {type(node).__name__} "
                         "but does not define a namespace"
                     )
 
@@ -504,6 +517,8 @@ class Traversal:
                         specific_children = self.calculate_children(
                             namespace,
                             child_results,
+                            node,
+                            visitor_name=getattr(specific, "__name__", type(specific).__name__),
                         )
 
                     specific_res = self.func_caller(
@@ -522,6 +537,8 @@ class Traversal:
                         generic_children = self.calculate_children(
                             namespace,
                             child_results,
+                            node,
+                            visitor_name=getattr(generic, "__name__", type(generic).__name__),
                         )
 
                     generic_result = self.func_caller(

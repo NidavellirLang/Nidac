@@ -197,7 +197,7 @@ class NoneSymbol(Symbol):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class FunctionSymbol(Symbol):
-    __children__ = ("name", "args", "body")
+    __children__ = ("args", "body")
 
     name: IdentifierSymbol
     args: list[Symbol] = dc_field(default_factory=list)
@@ -237,11 +237,18 @@ class IntrinsicCallSymbol(Symbol):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class VariableSymbol(Symbol):
-    __children__ = ("name",)
     _tree_skip_fields = ("ast_node", "lookup")
 
-    name: IdentifierSymbol
+    name: str
     lookup: Symbol
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class IntrinsicVarSymbol(Symbol):
+    __tree_skip_fields__ = ("ast_node",)
+
+    name: str
+    Intrinsic: IntrinsicAST
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
