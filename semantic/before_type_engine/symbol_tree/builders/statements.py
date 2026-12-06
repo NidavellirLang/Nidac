@@ -70,3 +70,8 @@ class StatementBuilder(BaseBuilder):
             declared.uses.append(symbol)
 
         return symbol
+
+    @v_args(childs=True)
+    def visit_WhileAST(self, node, childs=None):
+        symbol = self.create(WhileSymbol, node, **childs)
+        return symbol

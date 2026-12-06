@@ -27,6 +27,9 @@ class ExpressionResolver:
     def StringSymbol(self, engine, symbol):
         return QueryResult(type=StringType())
 
+    def BooleanSymbol(self, query, symbol):
+        return BooleanType()
+
     def DeclareSymbol(self, query, symbol):
         declared = symbol.type
         if declared is not None:
@@ -153,7 +156,9 @@ class ExpressionResolver:
             )
             if not val_result.ok:
                 if isinstance(val_result.error, QueryCycleError):
-                    query.add_equality(ret_type, val_result.type, line=symbol.ast_node.line)
+                    query.add_equality(
+                        ret_type, val_result.type, line=symbol.ast_node.line
+                    )
                     continue
 
                 raise val_result.error
@@ -235,12 +240,16 @@ class ExpressionResolver:
         try:
             intrinsic.type.params.check(symbol.arguments)
         except Exception as e:
-            raise
             raise NidavellirTypeError(
                 f"Intrinsic {intrinsic.name} called with invalid arguments at {symbol.ast_node.line}"
             )
 
         return intrinsic.type.return_type
+
+    def WhileSymbol(self, query, symbol):
+        cond = symbol.cond
+        query(QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=cond.node_id))
+        return None
 
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)

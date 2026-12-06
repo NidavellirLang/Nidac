@@ -2,7 +2,7 @@ from HIR.irs import BlockIR, FunctionIR, ReturnIR, StmtIR, StmtExprIR
 from utils.errors import NidavellirError, NidavellirNameError
 from utils.traversal import v_args, vc_args
 
-from ..lirs import Alloca, Function, Return, Store
+from ..lirs import Alloca, Function, Return, Store, Jump
 from .base import LIRLowerer
 from .buffer import InstructionBuffer
 
@@ -78,8 +78,7 @@ class Statements(LIRLowerer):
         if value is not None:
             value = self.materialize(value)
 
-        self.block_manager.terminate(ret := Return(value=value))
-        return ret
+        return self.block_manager.rreturn(value)
 
     @v_args(childs=True)
     def visit_StmtExprIR(self, node, childs):
@@ -88,3 +87,20 @@ class Statements(LIRLowerer):
     @v_args(childs=True)
     def visit_BlockIR(self, node, childs):
         return childs.body
+
+    @v_args(childs=True)
+    def visit_WhileIR(self, node, childs):
+        body_blocks = self.block_manager.current_block
+        cond_block = self.block_manager.create_block()
+        next_block = self.block_manager.create_block()
+
+        self.block_manager.switch_block(cond_block)
+
+        self.block_manager.branch(childs.cond, body_blocks, next_block)
+
+        self.block_manager.switch_block(body_blocks)
+
+        self.block_manager.jump(cond_block.id)
+
+        self.block_manager.switch_block(next_block)
+        return Alloca(id=self.alloc(), type=node.type)

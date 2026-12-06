@@ -1,6 +1,6 @@
 from utils import RawIdAlloc
 
-from ..lirs import BasicBlock, Instruction, Terminator
+from ..lirs import *
 from .buffer import InstructionBuffer
 
 
@@ -10,23 +10,58 @@ class BlockManager:
         self.current_block: BasicBlock | None = None
         self.id_alloc = RawIdAlloc()
 
+    def create_block(self) -> BasicBlock:
+        return BasicBlock(id=self.id_alloc.alloc())
+
     def enter_block(self) -> BasicBlock:
         if self.current_block is not None:
             raise RuntimeError("Current block is not terminated")
 
-        block = BasicBlock(id=self.id_alloc.alloc())
-        self.current_block = block
-        return block
+        # block = BasicBlock(id=self.id_alloc.alloc())
+        self.current_block = self.create_block()
+        return self.current_block
 
-    def terminate(self, terminator: Terminator) -> None:
-        block = self._require_block()
+    def register_current_block(self):
+        self.blocks.append(self.current_block)
 
-        if block.terminated:
-            raise RuntimeError("Block is already terminated")
+    def jump(self, target: Jump):
+        self._require_block()
+        self._require_not_terminated()
 
-        block.terminator = terminator
-        self.blocks.append(block)
+        jmp = Jump(target=target)
+
+        self.current_block.terminator = jmp
+        self.register_current_block()
         self.current_block = None
+
+        return jmp
+
+    def rreturn(self, value: Return):
+        self._require_block()
+        self._require_not_terminated()
+
+        ret = Return(value=value)
+
+        self.current_block.terminator = ret
+        self.register_current_block()
+        self.current_block = None
+
+        return ret
+
+    def branch(self, cond, true, false):
+        self._require_block()
+        self._require_not_terminated()
+
+        br = Branch(condition=cond, true=true, false=false)
+
+        self.current_block.terminator = br
+        self.register_current_block()
+        self.current_block = None
+
+        return br
+
+    def switch_block(self, block: BasicBlock) -> None:
+        self.current_block = block
 
     def has_open_block(self) -> bool:
         return self.current_block is not None
@@ -52,3 +87,7 @@ class BlockManager:
             raise RuntimeError("Cannot emit after a terminator")
 
         return block
+
+    def _require_not_terminated(self):
+        if self.current_block.terminated:
+            raise RuntimeError("Cannot emit after a terminator")
