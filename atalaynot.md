@@ -1,5 +1,7 @@
 Nidavellir genel olarak **low-overhead syntax** ile statik *type compilation* sunmak amacıyla geliştiriliyor. Syntax sade ve Python'a benzer şekilde tasarlandı ancak Python'dan farklılıkları da var.
 
+Nidavellir'in çözmeye çalıştığı temel sorun, low-level programlamanın göz korkutucu ve zahmetli taraflarını mümkün olduğunca ortadan kaldırmak. Tip tanımlama, integer range hesaplama gibi geliştiricinin sürekli uğraşmak zorunda kaldığı bazı işleri otomatikleştirerek bu yükü azaltmayı hedefliyor. Amaç, low-level kontrolü ve performansı korurken gereksiz ameleliği ortadan kaldırmak.
+
 Herhangi bir tip belirtmenize gerek kalmadan otomatik olarak tip çıkarımı yapıyor ve kodu en alt seviyeye kadar indiriyor. Şimdilik backend olarak C kullanılsa da yazılan kod mümkün olan en alt seviyeye kadar indirgeniyor. C, yalnızca GCC'yi daha kolay kullanabilmek ve debugging sürecini kolaylaştırmak amacıyla tercih edildi. Yalnızca backend değiştirilerek, diğer katmanlara dokunulmadan LLVM BC üzerinde de temsil edilebilir.
 
 Dil, C üzerinde temsil ediliyor diye projeyi bir transpiler ile karıştırmamak gerekiyor. Bu bir compiler ve dil projesi. Tasarım mimarisi şu şekilde ilerliyor:
