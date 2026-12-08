@@ -2,11 +2,7 @@ from .manager import PassManager
 from .transforms import *
 
 DEFAULT_PASSES = (
-    # ClassLowering,
-    # BoundMethods,
-    IntrinsicTransform,
-    # IndexPasser,
-    # BinaryOpPasser,
+    BinaryOpPasser,
     CollectMain,
 )
 

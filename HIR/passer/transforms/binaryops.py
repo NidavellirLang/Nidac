@@ -1,73 +1,22 @@
 from ..transformer import IRTransform
 from ...irs import *
-from utils.errors import *
-from language.types import *
+from language.binaryops import BinaryOp, UnaryOp
 
 
-# STR_OPS = {
-#     "+": LIRRule(runtime="Nida_str_concat"),
-#     "==": LIRRule(runtime="Nida_str_eq", result_type="bool"),
-#     "!=": LIRRule(runtime="Nida_str_ne", result_type="bool"),
-# }
 class BinaryOpPasser(IRTransform):
-    targets = (BinaryOpIR, UnaryOpIR)
+    """Desugar negated comparisons into ``not`` over the positive form.
+    Operator implementations (e.g. string runtime ops) belong to LIR."""
 
-    def visit_binaryop(self, node):
-        match node.op:
-            case "or" | "and":
-                return node
-
-            case "+":
-                if isinstance(node.left.type, StringType) and isinstance(
-                    node.right.type, StringType
-                ):
-                    return CallIR(
-                        target=IdentifierIR(name="Nida_str_concat"),
-                        args=[node.left, node.right],
-                        type=StringType(),
-                    )
-
-            case "==" | "!=":
-                if isinstance(node.left.type, StringType) and isinstance(
-                    node.right.type, StringType
-                ):
-                    call = CallIR(
-                        target=IdentifierIR(name="Nida_str_eq"),
-                        args=[node.left, node.right],
-                        type=BoolType(),
-                    )
-
-                    if node.op == "!=":
-                        return UnaryOpIR(
-                            op="not",
-                            value=call,
-                            type=BoolType(),
-                        )
-
-                    return call
-
-        return node
-
-    def visit_UnaryOpIR(self, node: UnaryOpIR):
-        if not isinstance(node.value.type, StringType):
-            return node
-
-        match node.op:
-            case "not":
-                return CallIR(
-                    target=IdentifierIR(name="Nida_str_not"),
-                    args=[node.value],
-                    type=BoolType(),
-                )
-
-            case _:
-                raise ValueError(f"Unsupported string unary operator: {node.op}")
+    targets = (BinaryOpIR,)
 
     def visit(self, node):
-        if isinstance(node, BinaryOpIR):
-            return self.visit_binaryop(node)
+        if isinstance(node, BinaryOpIR) and node.op in (BinaryOp.IS_NOT, BinaryOp.NOT_IN):
+            op = BinaryOp.IS if node.op is BinaryOp.IS_NOT else BinaryOp.IN
 
-        if isinstance(node, UnaryOpIR):
-            return self.visit_UnaryOpIR(node)
+            return UnaryOpIR(
+                op=UnaryOp.NOT,
+                value=BinaryOpIR(left=node.left, right=node.right, op=op, type=node.type),
+                type=node.type,
+            )
 
         return node
