@@ -249,7 +249,15 @@ class TreeReprMixin:
                     f"{cls._tree_guides(prefix, connector)}"
                     f"{_paint(name, _BLUE)}: {value._tree_label()}"
                 )
-                lines.extend(cls._tree_render_fields(value, child_prefix))
+
+                value_id = id(value)
+                if value_id not in cls._tree_path:
+                    cls._tree_path.add(value_id)
+
+                    try:
+                        lines.extend(cls._tree_render_fields(value, child_prefix))
+                    finally:
+                        cls._tree_path.discard(value_id)
 
         return lines
 
@@ -257,7 +265,21 @@ class TreeReprMixin:
 
     def tree_repr(self) -> str:
         lines = [self._tree_label()]
-        lines.extend(self._tree_render_fields(self, ""))
+
+        node_id = id(self)
+        # Guard the root like any other descent entry; ``added`` keeps a
+        # reentrant ``tree_repr`` (e.g. via ``repr`` during formatting) from
+        # discarding an ancestor's entry.
+        added = node_id not in self._tree_path
+        if added:
+            self._tree_path.add(node_id)
+
+        try:
+            lines.extend(self._tree_render_fields(self, ""))
+        finally:
+            if added:
+                self._tree_path.discard(node_id)
+
         return "\n".join(lines)
 
     def __repr__(self):

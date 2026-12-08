@@ -99,6 +99,10 @@ class ExpressionResolver:
     _LOGIC_OPS = (BinaryOp.AND, BinaryOp.OR)
 
     def BinaryOpSymbol(self, query, symbol):
+        if symbol.type is None:
+            symbol.type = query.create_type_var(name=f"binop_{symbol.node_id}")
+
+        sym_type = symbol.type
         left = query(
             QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=symbol.left.node_id)
         )
@@ -109,7 +113,7 @@ class ExpressionResolver:
         left_type = left.type
         right_type = right.type
         if left_type is None or right_type is None:
-            return None
+            raise left.error or right.error
 
         op = symbol.op
 
@@ -120,9 +124,11 @@ class ExpressionResolver:
         if op in self._ARITH_OPS:
             result_tv = query.create_type_var(name=f"arith_{symbol.node_id}")
             query.add_operator(op, left_type, right_type, result_tv)
+            query.add_equality(sym_type, result_tv, line=symbol.ast_node.line)
             return result_tv
 
-        query.add_equality(left.type, right.type, line=symbol.ast_node.line)
+        query.add_equality(sym_type, left.type, line=symbol.ast_node.line)
+        query.add_equality(sym_type, right.type, line=symbol.ast_node.line)
 
         return QueryResult(type=left.type, error=right.error)
 
@@ -137,9 +143,10 @@ class ExpressionResolver:
         return NoneType()
 
     def FunctionSymbol(self, query, symbol):
+        if symbol.type is None:
+            symbol.type = query.create_type_var(name=f"fn_{symbol.node_id}")
+
         ret_type = symbol.type
-        if ret_type is None:
-            ret_type = query.create_type_var(name=f"fn_{symbol.node_id}")
 
         arg_types = []
 

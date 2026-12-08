@@ -1,10 +1,4 @@
-from utils.traversal import Traversal
-
-from .pipeline import DEFAULT_LOWERS, DEFAULT_PASSES
-
-
-class LoweringTraversal(Traversal):
-    PROCESSORS = DEFAULT_LOWERS
+from .lowerer.lir_walker import LIRWalker
 
 
 class LIRProcessor:
@@ -17,10 +11,10 @@ class LIRProcessor:
     def run_lowers(self):
         self.ctx["hirs"] = self.hirs
 
-        self.visitor = LoweringTraversal(ctx=self.ctx)
-        self.visitor.run(self.hirs)
+        lowerer = LIRWalker(self.ctx)
+        self.module = lowerer.lower_module(self.hirs)
 
-        return self.ctx.get("lir_module", [])
+        return self.module
 
     def run_passes(self):
         pass

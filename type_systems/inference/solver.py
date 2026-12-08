@@ -89,33 +89,40 @@ class ConstraintSolver:
             raise NidavellirTypeError(f"Cannot unify {left} with {right}", line=line)
 
     def solve(self):
-        pending = []
+        # Fixpoint: operator constraints whose operands are still TypeVars
+        # are deferred and retried once later bindings resolve them.
+        while self.constraints:
+            pending = []
+            binding_count = len(self.bindings)
 
-        for constraint in self.constraints:
-            if isinstance(constraint, EqualityConstraint):
-                self.unify(constraint.left, constraint.right, constraint.line)
+            for constraint in self.constraints:
+                if isinstance(constraint, EqualityConstraint):
+                    self.unify(constraint.left, constraint.right, constraint.line)
 
-            elif isinstance(constraint, OperatorConstraint):
-                left = self.resolve(constraint.left)
-                right = self.resolve(constraint.right)
+                elif isinstance(constraint, OperatorConstraint):
+                    left = self.resolve(constraint.left)
+                    right = self.resolve(constraint.right)
 
-                if isinstance(left, TypeVar) or isinstance(right, TypeVar):
+                    if isinstance(left, TypeVar) or isinstance(right, TypeVar):
+                        pending.append(constraint)
+                        continue
+
+                    result = self._operator_result(
+                        constraint.op,
+                        left,
+                        right,
+                        getattr(constraint, "line", None),
+                    )
+
+                    self.unify(constraint.result, result)
+
+                elif isinstance(constraint, UnaryOperatorConstraint):
                     pending.append(constraint)
-                    continue
 
-                result = self._operator_result(
-                    constraint.op,
-                    left,
-                    right,
-                    getattr(constraint, "line", None),
-                )
+            self.constraints = pending
 
-                self.unify(constraint.result, result)
-
-            elif isinstance(constraint, UnaryOperatorConstraint):
-                pending.append(constraint)
-
-        self.constraints = pending
+            if not pending or len(self.bindings) == binding_count:
+                break
 
     def _resolve(self, typ):
         return self.resolve(typ)

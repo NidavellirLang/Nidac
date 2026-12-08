@@ -3,6 +3,7 @@ from utils import SysArgs
 from utils.errors import *
 from .query import QueryEngine, QueryKind, QueryKey
 from .resolvers import RESOLVERS
+from language.types import *
 
 
 @vc_args(ctx=True)

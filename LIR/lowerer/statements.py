@@ -1,106 +1,108 @@
-from HIR.irs import BlockIR, FunctionIR, ReturnIR, StmtIR, StmtExprIR
+from HIR.irs import IdentifierIR, VariableIR
 from utils.errors import NidavellirError, NidavellirNameError
-from utils.traversal import v_args, vc_args
 
-from ..lirs import Alloca, Function, Return, Store, Jump
-from .base import LIRLowerer
-from .buffer import InstructionBuffer
+from ..lirs import Alloca, Function, Store
+from .lir_util import materialize
 
 
-@vc_args(ctx=True)
-class Statements(LIRLowerer):
-    __only_namespace__ = True
-    targets = (StmtIR,)
+class Statements:
+    def __init__(self, lowerer):
+        self.lowerer = lowerer
+        self.block_manager = lowerer.block_manager
+        self.scope_manager = lowerer.scope_manager
+        self.id_alloc = lowerer.id_alloc
 
-    @v_args(childs=True)
-    def visit_DeclareIR(self, node, childs):
-        sequence = InstructionBuffer()
+    def visit_FunctionIR(self, node):
+        self.block_manager.begin_function()
 
-        alloca = Alloca(id=self.alloc(), type=node.type)
-        sequence.append(alloca)
-
-        value = self.materialize(childs.value, sequence)
-        sequence.append(Store(pointer=alloca, value=value))
-
-        self.scope_manager.add(childs.target, alloca)
-        self.block_manager.add_sequence(sequence)
-
-        return sequence
-
-    @v_args(childs=True)
-    def visit_AssignIR(self, node, childs):
-        target = childs.target
-
-        if isinstance(target, str):
-            try:
-                target = self.scope_manager.get(target)
-            except KeyError:
-                raise NidavellirNameError(f"Variable '{target}' not found") from None
-
-        store = Store(
-            pointer=target,
-            value=self.materialize(childs.value),
-        )
-        self.block_manager.add_instruction(store)
-
-        return store
-
-    @v_args(childs=True)
-    def visit_FunctionIR(self, node, childs):
-        if self.block_manager.has_open_block():
-            self.block_manager.terminate(Return(value=None))
-
-        for index, arg in enumerate(childs.args):
+        args = [self.lowerer.lower_expr(arg) for arg in node.args]
+        for index, arg in enumerate(args):
             arg.index = index
+
+        self.lowerer.lower_suite(node.body)
+
+        blocks, entry_block = self.block_manager.end_function()
 
         func = Function(
             name=node.name,
-            args=childs.args,
-            blocks=self.block_manager.clear_and_get_blocks(),
+            args=args,
+            blocks=blocks,
+            entry_block=entry_block,
             type=node.type,
         )
 
         if node.is_main_func:
-            if self.module.initializer is not None:
+            if self.lowerer.module.initializer is not None:
                 raise NidavellirError("Main function already defined")
 
-            self.module.initializer = func
+            self.lowerer.module.initializer = func
         else:
-            self.module.functions.append(func)
+            self.lowerer.module.functions.append(func)
             self.scope_manager.add_function(node.name, func)
 
         return func
 
-    @v_args(childs=True)
-    def visit_ReturnIR(self, node, childs):
-        value = childs.value
+    def visit_WhileIR(self, node):
+        cond_block, body_block, next_block = self.block_manager.open_while()
+
+        cond = self.lowerer.lower_expr(node.cond)
+        self.block_manager.branch(cond, body_block, next_block)
+
+        self.block_manager.switch_block(body_block)
+        self.lowerer.lower_suite(node.body)
+
+        self.block_manager.close_while()
+
+    def visit_DeclareIR(self, node):
+        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
+        value = self.lowerer.lower_expr(node.value) if node.value is not None else None
+
+        self.block_manager.add_instruction(alloca)
+        value = materialize(self.block_manager, self.id_alloc, value)
+        self.block_manager.add_instruction(Store(pointer=alloca, value=value))
+        self.scope_manager.add(node.target.name, alloca)
+
+    def visit_AssignIR(self, node):
+        value = self.lowerer.lower_expr(node.value)
+
+        if isinstance(node.target, IdentifierIR):
+            name = node.target.name
+        elif isinstance(node.target, VariableIR):
+            name = node.target.name
+            if isinstance(name, IdentifierIR):
+                name = name.name
+        elif isinstance(node.target, str):
+            name = node.target
+        else:
+            raise NotImplementedError(f"Unsupported assign target: {type(node.target).__name__}")
+
+        try:
+            pointer = self.scope_manager.get(name)
+        except KeyError:
+            raise NidavellirNameError(f"Variable '{name}' not found") from None
+
+        store = Store(pointer=pointer, value=materialize(self.block_manager, self.id_alloc, value))
+        self.block_manager.add_instruction(store)
+
+    def visit_ReturnIR(self, node):
+        value = self.lowerer.lower_expr(node.value) if node.value is not None else None
 
         if value is not None:
-            value = self.materialize(value)
+            value = materialize(self.block_manager, self.id_alloc, value)
 
-        return self.block_manager.rreturn(value)
+        self.block_manager.rreturn(value)
 
-    @v_args(childs=True)
-    def visit_StmtExprIR(self, node, childs):
-        return childs.expr
+    def visit_StmtExprIR(self, node):
+        self.lowerer.lower_expr(node.expr)
 
-    @v_args(childs=True)
-    def visit_BlockIR(self, node, childs):
-        return childs.body
+    def visit_BreakIR(self, node):
+        self.block_manager.break_loop()
 
-    @v_args(childs=True)
-    def visit_WhileIR(self, node, childs):
-        body_blocks = self.block_manager.current_block
-        cond_block = self.block_manager.create_block()
-        next_block = self.block_manager.create_block()
+    def visit_ContinueIR(self, node):
+        self.block_manager.continue_loop()
 
-        self.block_manager.switch_block(cond_block)
+    def visit_PassIR(self, node):
+        pass
 
-        self.block_manager.branch(childs.cond, body_blocks, next_block)
-
-        self.block_manager.switch_block(body_blocks)
-
-        self.block_manager.jump(cond_block.id)
-
-        self.block_manager.switch_block(next_block)
-        return Alloca(id=self.alloc(), type=node.type)
+    def visit_EliminatedIR(self, node):
+        pass

@@ -1,43 +1,19 @@
-from HIR.irs import (
-    BinaryOpIR,
-    BooleanIR,
-    CallIR,
-    ExprIR,
-    FunctionIR,
-    FunctionRefIR,
-    IdentifierIR,
-    NoneIR,
-    NumberIR,
-    ParameterIR,
-    StringLiteralIR,
-    UnaryOpIR,
-    VariableIR,
-)
+from HIR.irs import *
 from language.binaryops import BinaryOp
 from utils.errors import NidavellirInternalError, NidavellirNameError
-from utils.traversal import v_args, vc_args
 
-from ..lirs import (
-    Alloca,
-    Argument,
-    Binary,
-    Call,
-    Compare,
-    Constant,
-    Function,
-    FunctionRef,
-    Store,
-    Unary,
-    Value,
-)
-from .base import LIRLowerer
-from .buffer import InstructionBuffer
+from ..lirs import *
+from .lir_util import materialize
+
+_COMPARE_OPS = frozenset(BinaryOp.compare_ops())
 
 
-@vc_args(ctx=True)
-class Expressions(LIRLowerer):
-    __only_namespace__ = True
-    targets = (ExprIR,)
+class Expressions:
+    def __init__(self, lowerer):
+        self.lowerer = lowerer
+        self.block_manager = lowerer.block_manager
+        self.scope_manager = lowerer.scope_manager
+        self.id_alloc = lowerer.id_alloc
 
     def visit_IdentifierIR(self, node):
         if node.name is None:
@@ -46,23 +22,23 @@ class Expressions(LIRLowerer):
         return node.name
 
     def visit_NumberIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.alloc())
+        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_BooleanIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.alloc())
+        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_StringLiteralIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.alloc())
+        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_NoneIR(self, node):
-        return Constant(value=None, type=node.type, id=self.alloc())
+        return Constant(value=None, type=node.type, id=self.id_alloc.alloc())
 
     def visit_FunctionRefIR(self, node):
         return self._make_function_ref(node, node.name, node.type)
 
     def visit_ParameterIR(self, node):
-        arg = Argument(name=node.name, type=node.type, id=self.alloc())
-        alloca = Alloca(id=self.alloc(), type=node.type)
+        arg = Argument(name=node.name, type=node.type, id=self.id_alloc.alloc())
+        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
 
         self.block_manager.add_instruction(alloca)
         self.block_manager.add_instruction(Store(pointer=alloca, value=arg))
@@ -70,52 +46,9 @@ class Expressions(LIRLowerer):
 
         return arg
 
-    @v_args(childs=True)
-    def visit_CallIR(self, node, childs):
-        buffer = InstructionBuffer()
-        function = self._function_ref(node, childs.target, buffer)
-        args = [self.materialize(arg, buffer) for arg in childs.args]
-
-        call = Call(
-            function=function,
-            args=args,
-            id=self.alloc(),
-            type=node.type,
-        )
-        buffer.append(call)
-        self.block_manager.add_sequence(buffer)
-
-        return call
-
-    @v_args(childs=True)
-    def visit_BinaryOpIR(self, node, childs):
-        cls = Compare if node.op in BinaryOp.compare_ops() else Binary
-
-        operation = cls(
-            left=self.materialize(childs.left),
-            op=node.op,
-            right=self.materialize(childs.right),
-            id=self.alloc(),
-            type=node.type,
-        )
-        self.block_manager.add_instruction(operation)
-
-        return operation
-
-    @v_args(childs=True)
-    def visit_UnaryOpIR(self, node, childs):
-        operation = Unary(
-            op=node.op,
-            operand=self.materialize(childs.value),
-            id=self.alloc(),
-            type=node.type,
-        )
-        self.block_manager.add_instruction(operation)
-
-        return operation
-
     def visit_VariableIR(self, node):
         name = node.name
+
         if isinstance(name, IdentifierIR):
             name = name.name
 
@@ -132,7 +65,47 @@ class Expressions(LIRLowerer):
 
         return target
 
-    def _function_ref(self, node, target, buffer: InstructionBuffer) -> Value:
+    def visit_CallIR(self, node):
+        target = self.lowerer.lower_expr(node.target)
+        args = [self.lowerer.lower_expr(arg) for arg in node.args]
+        function = self._function_ref(node, target)
+        args = [materialize(self.block_manager, self.id_alloc, arg) for arg in args]
+
+        call = Call(
+            function=function, args=args, id=self.id_alloc.alloc(), type=node.type
+        )
+        self.block_manager.add_instruction(call)
+
+        return call
+
+    def visit_BinaryOpIR(self, node):
+        left = self.lowerer.lower_expr(node.left)
+        right = self.lowerer.lower_expr(node.right)
+
+        cls = Compare if node.op in _COMPARE_OPS else Binary
+        operation = cls(
+            left=materialize(self.block_manager, self.id_alloc, left),
+            op=node.op,
+            right=materialize(self.block_manager, self.id_alloc, right),
+            id=self.id_alloc.alloc(),
+            type=node.type,
+        )
+        self.block_manager.add_instruction(operation)
+
+        return operation
+
+    def visit_UnaryOpIR(self, node):
+        operand = materialize(
+            self.block_manager, self.id_alloc, self.lowerer.lower_expr(node.value)
+        )
+        operation = Unary(
+            op=node.op, operand=operand, id=self.id_alloc.alloc(), type=node.type
+        )
+        self.block_manager.add_instruction(operation)
+
+        return operation
+
+    def _function_ref(self, node, target) -> Value:
         if isinstance(target, (Function, FunctionIR)):
             return self._make_function_ref(node, target.name, target.type)
 
@@ -141,7 +114,7 @@ class Expressions(LIRLowerer):
             return self._make_function_ref(node, target, target_type)
 
         if isinstance(target, Value):
-            return self.materialize(target, buffer)
+            return materialize(self.block_manager, self.id_alloc, target)
 
         raise NotImplementedError(f"Unsupported call target: {type(target).__name__}")
 
@@ -149,5 +122,5 @@ class Expressions(LIRLowerer):
         return FunctionRef(
             name=name,
             type=target_type or node.type,
-            id=self.alloc(),
+            id=self.id_alloc.alloc(),
         )

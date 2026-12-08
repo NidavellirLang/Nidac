@@ -16,6 +16,9 @@ class Function(LIRNode):
     name: str
     args: list[Argument] = dc_field(default_factory=list)
     blocks: list[BasicBlock] = dc_field(default_factory=list)
+    # Alias of a ``blocks`` member, captured at function-scope entry;
+    # rendered header-only via ``LIRNode._tree_ref_fields``.
+    entry_block: BasicBlock | None = None
     type: Type | None = None
 
 
