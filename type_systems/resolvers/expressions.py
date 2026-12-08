@@ -31,12 +31,10 @@ class ExpressionResolver:
         return BooleanType()
 
     def DeclareSymbol(self, query, symbol):
+        if symbol.type is None:
+            symbol.type = query.create_type_var(name=f"decl_{symbol.node_id}")
+
         declared = symbol.type
-        if declared is not None:
-            if isinstance(declared, TypeVar):
-                return declared
-            if isinstance(declared, Type):
-                return declared
 
         value = getattr(symbol, "value", None)
         if value is not None and getattr(value, "node_id", None) is not None:
@@ -46,12 +44,11 @@ class ExpressionResolver:
             if not result.ok:
                 raise result.error
 
+            query.add_equality(declared, result.type, line=symbol.ast_node.line)
+
             return QueryResult(type=result.type)
 
-        if declared is None:
-            symbol.type = query.create_type_var(name=f"decl_{symbol.node_id}")
-
-        return symbol.type
+        return declared
 
     def AssignSymbol(self, query, symbol):
         declared = symbol.declared

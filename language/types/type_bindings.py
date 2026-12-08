@@ -26,11 +26,11 @@ TypeResolver.from_str("str", type_cls=StringType)
 TypeResolver.from_str(
     "int",
     type_cls=IntType,
-    default={"bits": 32, "signed": True},
+    default={"bits": -1, "signed": True},
 )
 
 TypeResolver.from_str(
     "float",
     type_cls=FloatType,
-    default={"bits": 32},
+    default={"bits": -1},
 )

@@ -10,6 +10,7 @@ from HIR.irs import (
     FunctionIR,
     FunctionRefIR,
     IdentifierIR,
+    IntrinsicCallIR,
     NumberIR,
     ParameterIR,
     ReturnIR,
@@ -25,12 +26,14 @@ from LIR.lirs import (
     Constant,
     FunctionRef,
     Instruction,
+    IntrinsicCall,
     Load,
     Store,
     Value,
 )
 from language.binaryops import BinaryOp
-from language.types import FunctionRefType, IntType
+from language.intrinsics import IntrinsicRegistry
+from language.types import FunctionRefType, IntType, NoneType
 
 
 INT = IntType(bits=32, signed=True)
@@ -51,6 +54,15 @@ def param(name, type=INT):
 
 def call(name, args, type=INT):
     return CallIR(target=IdentifierIR(name=name), args=args, type=type)
+
+
+def intrinsic_call(name, args, type=None):
+    return IntrinsicCallIR(
+        intrinsic=IntrinsicRegistry[name],
+        target=IdentifierIR(name=name),
+        args=args,
+        type=type,
+    )
 
 
 def function(name, args, body, type=FN, is_main=False):
@@ -81,6 +93,10 @@ def instructions(module, name):
 
 def calls(module, name):
     return [ins for ins in instructions(module, name) if isinstance(ins, Call)]
+
+
+def intrinsic_calls(module, name):
+    return [ins for ins in instructions(module, name) if isinstance(ins, IntrinsicCall)]
 
 
 def walk(value, seen):
@@ -329,6 +345,55 @@ def test_void_call():
     assert module.functions[0].blocks[0].terminator.value is None
 
 
+def test_intrinsic_call():
+    main = function(
+        "main",
+        [],
+        [
+            StmtExprIR(
+                expr=intrinsic_call("print", [num(1), num(2), num(3)], type=NoneType())
+            ),
+            ReturnIR(value=num(0), type=INT),
+        ],
+        type=INT,
+        is_main=True,
+    )
+
+    module = verify(lower(main))
+    print_calls = intrinsic_calls(module, "main")
+
+    assert len(print_calls) == 1
+    assert print_calls[0].intrinsic is IntrinsicRegistry["print"]
+    assert print_calls[0].intrinsic.name == "print"
+    assert [type(arg) for arg in print_calls[0].args] == [Constant, Constant, Constant]
+    assert calls(module, "main") == []
+
+
+def test_intrinsic_call_result():
+    main = function(
+        "main",
+        [],
+        [
+            DeclareIR(
+                target=IdentifierIR(name="x"),
+                value=intrinsic_call("ord", [num(1)], type=INT),
+                type=INT,
+            ),
+            ReturnIR(value=var("x"), type=INT),
+        ],
+        type=INT,
+        is_main=True,
+    )
+
+    module = verify(lower(main))
+    ord_calls = intrinsic_calls(module, "main")
+
+    assert len(ord_calls) == 1
+    assert ord_calls[0].intrinsic.name == "ord"
+    assert ord_calls[0].type is INT
+    assert [type(arg) for arg in ord_calls[0].args] == [Constant]
+
+
 def run():
     tests = [
         test_simple_call,
@@ -337,6 +402,8 @@ def run():
         test_parameter_assignment,
         test_function_pointer_parameter,
         test_void_call,
+        test_intrinsic_call,
+        test_intrinsic_call_result,
     ]
 
     for test in tests:

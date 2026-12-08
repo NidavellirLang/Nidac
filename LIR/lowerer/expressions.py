@@ -78,6 +78,20 @@ class Expressions:
 
         return call
 
+    def visit_IntrinsicCallIR(self, node):
+        args = [self.lowerer.lower_expr(arg) for arg in node.args]
+        args = [materialize(self.block_manager, self.id_alloc, arg) for arg in args]
+
+        call = IntrinsicCall(
+            intrinsic=node.intrinsic,
+            args=args,
+            id=self.id_alloc.alloc(),
+            type=node.type,
+        )
+        self.block_manager.add_instruction(call)
+
+        return call
+
     def visit_BinaryOpIR(self, node):
         left = self.lowerer.lower_expr(node.left)
         right = self.lowerer.lower_expr(node.right)
