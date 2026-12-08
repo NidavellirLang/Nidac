@@ -143,19 +143,8 @@ class ExpressionResolver:
         return NoneType()
 
     def FunctionSymbol(self, query, symbol):
-        if symbol.type is None:
-            symbol.type = query.create_type_var(name=f"fn_{symbol.node_id}")
-
-        ret_type = symbol.type
-
-        arg_types = []
-
-        for arg in symbol.args:
-            arg_typ = arg.type
-            if arg_typ is None:
-                arg_typ = query.create_type_var(name=f"fn_arg_{arg.node_id}")
-
-            arg_types.append(arg_typ)
+        sig = query.function_signature(symbol)
+        ret_type = sig.return_type
 
         for ret in symbol.returned:
             val_result = query(
@@ -172,21 +161,16 @@ class ExpressionResolver:
 
             query.add_equality(ret_type, val_result.type, line=symbol.ast_node.line)
 
-        if isinstance(ret_type, Type) and not ret_type.is_user_defined:
-            if not symbol.returned:
-                ret_type = NoneType()
-
-        return FunctionRefType(
-            return_type=ret_type,
-            args_type=arg_types,
-            is_user_defined=True,
-        )
+        return sig
 
     def VariableSymbol(self, query, symbol):
         if symbol.lookup is None or symbol.lookup.node_id is None:
             raise NidavellirInternalError(
                 f"Variable symbol lookup is None: {symbol.lookup}"
             )
+
+        if isinstance(symbol.lookup, FunctionSymbol):
+            return QueryResult(type=query.function_signature(symbol.lookup))
 
         return query(
             QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=symbol.lookup.node_id)

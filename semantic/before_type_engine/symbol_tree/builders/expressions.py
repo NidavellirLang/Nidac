@@ -11,6 +11,25 @@ class ExpressionBuilder(BaseBuilder):
     __only_namespace__ = True
     targets = (ExprAST,)
 
+    def __init__(self, ctx):
+        super().__init__(ctx)
+        self._pending_call_args = []
+
+    def on_end(self):
+        self._flush_call_args(force=True)
+
+    def _flush_call_args(self, force=False):
+        pending = self._pending_call_args
+        self._pending_call_args = []
+
+        for args, target_fn, call_line in pending:
+            # ``name`` is filled only once the function itself is built;
+            # self/mutual calls reach here before that.
+            if force or target_fn.name is not None:
+                self._link_call_args(args, target_fn, call_line)
+            else:
+                self._pending_call_args.append((args, target_fn, call_line))
+
     # HELPERS
 
     def get_variable_target(self, variable):
@@ -109,6 +128,8 @@ class ExpressionBuilder(BaseBuilder):
 
     @v_args(childs=True)
     def visit_CallAST(self, node, childs):
+        self._flush_call_args()
+
         if isinstance(node.target, VariableAST):
             variablesym = childs["target"]
             if isinstance(variablesym, IntrinsicVarSymbol):
@@ -124,7 +145,10 @@ class ExpressionBuilder(BaseBuilder):
                 **childs,
             )
 
-            self._link_call_args(childs.arguments, lk, node.line)
+            if lk.name is None:
+                self._pending_call_args.append((childs.arguments, lk, node.line))
+            else:
+                self._link_call_args(childs.arguments, lk, node.line)
 
             lk.uses.append(symbol)
             return symbol

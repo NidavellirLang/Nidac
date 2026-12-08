@@ -43,12 +43,11 @@ class Statements:
         return func
 
     def visit_WhileIR(self, node):
-        cond_block, body_block, next_block = self.block_manager.open_while()
+        self.block_manager.open_while()
 
         cond = self.lowerer.lower_expr(node.cond)
-        self.block_manager.branch(cond, body_block, next_block)
+        self.block_manager.branch_while(cond)
 
-        self.block_manager.switch_block(body_block)
         self.lowerer.lower_suite(node.body)
 
         self.block_manager.close_while()

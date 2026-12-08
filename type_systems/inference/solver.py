@@ -77,6 +77,9 @@ class ConstraintSolver:
         left = self.resolve(left)
         right = self.resolve(right)
 
+        if left is right:
+            return
+
         if isinstance(left, TypeVar):
             self.bindings[left.id] = right
             return
@@ -130,8 +133,10 @@ class ConstraintSolver:
     def finalize(self, typ):
         typ = self.resolve(typ)
 
+        # Unconstrained after the fixpoint: fall back instead of leaking
+        # a TypeVar into later stages.
         if isinstance(typ, TypeVar):
-            return typ
+            return NoneType()
 
         if isinstance(typ, FunctionRefType):
             return FunctionRefType(

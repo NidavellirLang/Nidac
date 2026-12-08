@@ -65,3 +65,9 @@ lowering, and callable reference support.
 - Extend callable-value lowering to argument positions.
 - Add scope/lifetime analysis to decide when bound-method structs and class
   instances can stay on the stack or be captured.
+- Move object-model/runtime lowering out of the HIR passes into LIR:
+  `ClassLowering` (class -> struct/init), `BoundMethods` (`{self, fn}`
+  struct), `BinaryOpPasser` (string ops -> runtime calls), `IndexPasser`
+  (string indexing), and `IntrinsicTransform` expansion (runtime calls,
+  C headers). HIR keeps `ClassIR`, binary-op, index, and bound-method
+  constructs abstract; representation decisions happen in LIR/backend.

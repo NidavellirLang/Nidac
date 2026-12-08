@@ -9,6 +9,15 @@ class StatementBuilder(BaseBuilder):
     __only_namespace__ = True
     targets = (StmtAST,)
 
+    def register_function(self, ast):
+        if (symbol := self.symbol_table.lookup_symbol_id(self.get_id(ast))) is not None:
+            return symbol
+
+        symbol = self.create(FunctionSymbol, ast, type=ast.type, name=None)
+        self.symbol_table.define_func_name(ast.name.name, symbol)
+
+        return symbol
+
     def on_enter_scope(self, ast):
         self.symbol_table.enter_scope()
 
@@ -23,15 +32,14 @@ class StatementBuilder(BaseBuilder):
 
     @v_args(childs=True, derived_data=True)
     def visit_FunctionAST(self, ast, childs=None, derived=None):
-        name = ast.name.name
-        return_type = ast.type
-
-        symbol = self.create(FunctionSymbol, ast, type=return_type, **childs)
+        symbol = self.symbol_table.lookup_symbol_id(self.get_id(ast))
+        symbol.name = childs.name
+        symbol.args = childs.args
+        symbol.body = childs.body
 
         for returned in derived.returned:
             symbol.returned.append(returned)
 
-        self.symbol_table.define_func_name(name, symbol)
         return symbol
 
     def visit_PassAST(self, ast):
