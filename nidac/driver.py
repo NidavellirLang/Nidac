@@ -58,7 +58,7 @@ class Nidac:
 
         timer.start("Parser")
         self.parse()
-        if SysArgs.stop_after == "ast":
+        if SysArgs.stop_after == "ast" or SysArgs.stop_after == "lark-tree":
             return timer.print()
 
         timer.start("Import Systems")
@@ -107,9 +107,8 @@ class Nidac:
         parser = Parser(self.source, self.ctx)
 
         self.asts = parser.run()
-        if SysArgs.dump_ast:
+        if SysArgs.dump_ast and SysArgs.stop_after != "lark-tree":
             print("===== AST =====")
-            # print(self.asts)
             print("\n\n".join(map(str, self.asts)))
 
         return self.asts

@@ -29,19 +29,44 @@ class Parser:
         self.id_alloc = ctx["id_alloc"]
 
         self.ast_tree = None
+        self.lark_tree = None
         self.parser = None
+        self.transformer = ASTTranslator(
+            visit_tokens=True, id_alloc=self.id_alloc, source=self.source_code
+        )
 
     def error(self, error):
         raise error
 
+    def _wants_lark_tree(self):
+        return SysArgs.dump_lexer_tree or SysArgs.stop_after == "lark-tree"
+
     def get_parser_arguments(self):
-        return {
+        args = {
             "propagate_positions": True,
             "postlex": NidaIndenter(),
-            "transformer": ASTTranslator(
-                visit_tokens=True, id_alloc=self.id_alloc, source=self.source_code
-            ),
         }
+        if not self._wants_lark_tree():
+            # Fast path: embedded transformer, parse() returns the AST
+            # directly and no raw Lark tree is built just to discard it.
+            # Only the -dplt / -sta lark-tree path leaves it out so the
+            # raw tree survives.
+            args["transformer"] = self.transformer
+
+        return args
+
+    def _finish(self, result):
+        if self._wants_lark_tree():
+            self.lark_tree = result
+            print("===== Lark Tree =====")
+            print(result.pretty())
+            if SysArgs.stop_after == "lark-tree":
+                # Stop before the transformer: result stays the raw tree.
+                return result
+            result = self.transformer.transform(result)
+
+        self.ast_tree = result
+        return self.ast_tree
 
     def parse_dynamic(self):
         self.parser = LarkLoader.Lark.open(
@@ -53,23 +78,17 @@ class Parser:
             **self.get_parser_arguments()
         )
         try:
-            self.ast_tree = self.parser.parse(self.source_code)
+            return self._finish(self.parser.parse(self.source_code))
         except Exception as e:
             self.error(e)
-
-        return self.ast_tree
 
     def parse_standalone(self):
         self.parser = LarkLoader.Lark_StandAlone(**self.get_parser_arguments())
 
         try:
-            self.ast_tree = self.parser.parse(self.source_code)
-
-            pass
+            return self._finish(self.parser.parse(self.source_code))
         except Exception as e:
             self.error(e)
-
-        return self.ast_tree
 
     def run(self):
         is_standalone = LarkLoader.is_standalone

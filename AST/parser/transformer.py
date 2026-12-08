@@ -255,6 +255,11 @@ class ASTTranslator(LarkLoader.Transformer):
 
         return self._span_line(start, end)
 
+    def global_declare(self, children):
+        return self._create(
+            GlobalDeclareAST, children[0], children[-1], targets=children
+        )
+
     def call(self, children):
         target = children[0]
         arguments = children[1] if len(children) > 1 else []

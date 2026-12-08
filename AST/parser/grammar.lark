@@ -101,7 +101,8 @@ dotted_name: module_name ("." module_name)*
 
 // ============================================================
 
-?simple_stmt: expr_stmt
+?simple_stmt: global_declare
+    | expr_stmt
     | return_stmt
     | break_stmt
     | continue_stmt
@@ -139,6 +140,8 @@ class_def: "class" class_name ":" suite
 // Control flow
 
 // ------------------------------------------------------------
+
+global_declare: "global" var_decl_name ("," var_decl_name)*
 
 if_stmt: "if" expr ":" suite elif_clause* [else_clause]
 

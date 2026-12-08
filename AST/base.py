@@ -162,6 +162,13 @@ class PassAST(StmtAST):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class GlobalDeclareAST(StmtAST):
+    __children__ = ("targets",)
+
+    targets: list[IdentifierAST] = field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class FunctionAST(StmtAST):
     __scope__ = True
     __children__ = ("name", "args", "body")

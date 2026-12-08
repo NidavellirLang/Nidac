@@ -157,10 +157,17 @@ class SysArgsClass:
         )
 
         parser.add_argument(
+            "-dplt",
+            "--dump-lexer-tree",
+            action="store_true",
+            help="Dump lexer tree",
+        )
+
+        parser.add_argument(
             "-sta",
             "--stop-after",
             type=str,
-            choices=["hir", "lir", "ast", "semantic", "type-tree", "type-engine", "c"],
+            choices=["lark-tree", "ast", "semantic", "type-tree", "type-engine", "hir", "lir", "c"],
             default=None,
             help="Stop after the specified pipeline stage",
         )
