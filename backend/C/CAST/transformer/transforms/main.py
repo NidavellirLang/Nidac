@@ -6,7 +6,7 @@ from LIR.lirs import Function, LIRNode
 from .terminator import TerminatorMixin
 from .value import ValueMixin
 from .instruction import InstructionMixin
-from .c_utils import id_to_name
+from .c_utils import *
 
 from ...nodes import *
 
@@ -29,7 +29,7 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
 
     @v_args(parent=True)
     def visit_Argument(self, node, parent):
-        name = id_to_name(node.id)
+        name = variable_id_to_name(node.id)
 
         if parent is not None and isinstance(parent.this, Function):
             return CParam(name=name, type=node.type)
@@ -48,7 +48,7 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
         is_initializer = (
             parent is not None and getattr(parent.this, "initializer", None) is node
         )
-        name = "main" if is_initializer else id_to_name(node.id, is_func=True)
+        name = "main" if is_initializer else function_id_to_name(node.id, is_func=True)
 
         return CFunctionDecl(
             name=name,
@@ -66,7 +66,7 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
         if "terminator" in childs:
             body += (childs.terminator,)
 
-        return CBlock(label=f"bb{node.id}", body=body)
+        return CBlock(label=block_id_to_name(node.id), body=body)
 
     def on_finished(self):
         return self.root

@@ -36,3 +36,8 @@ class CDecl(CNode):
 class CBlock(CNode):
     label: str
     body: tuple[CNode]
+
+
+@dataclass(**DATACLASS_ARGS)
+class CGroup(CNode):
+    body: tuple[CNode]
