@@ -8,7 +8,7 @@ from .base import BaseBuilder
 
 
 class ExpressionBuilder(BaseBuilder):
-    __only_namespace__ = True
+    namespace = BaseBuilder
     targets = (ExprAST,)
 
     def __init__(self, ctx):

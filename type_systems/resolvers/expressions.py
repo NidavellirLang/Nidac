@@ -3,7 +3,6 @@ from ..query import QueryResult, QueryKind, QueryKey, TypeVar, QueryCycleError
 from language.types import *
 from language.binaryops import BinaryOp
 from semantic.symbol_types import *
-from .resolver import RESOLVERS
 
 
 class ExpressionResolver:
@@ -317,6 +316,3 @@ class ExpressionResolver:
 
     def register(self, engine):
         engine.register_processor(QueryKind.TYPE_OF_EXPRESSION, self.resolve_raw)
-
-
-RESOLVERS.append(ExpressionResolver)

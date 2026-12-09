@@ -1,5 +1,5 @@
-from .checks import get_checks
-from .analyzers import get_analyzers
-from .symbol_tree import get_symbol_visitors
+from .analyzers import ANALYZERS
+from .checks import CHECKS
+from .symbol_tree import SYMBOL_VISITORS
 
-DEFAULT_VISITORS = (*get_symbol_visitors(), *get_analyzers(), *get_checks())
+DEFAULT_VISITORS = (*SYMBOL_VISITORS, *ANALYZERS, *CHECKS)

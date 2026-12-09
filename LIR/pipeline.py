@@ -1,4 +1,4 @@
-from .analyzer import get_analyzers
-from .passer import get_passers
+from .analyzer import ANALYZERS
+from .passer import PASSERS
 
-DEFAULT_PASSES = (*get_analyzers(), *get_passers())
+DEFAULT_PASSES = (*ANALYZERS, *PASSERS)

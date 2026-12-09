@@ -10,7 +10,7 @@ from type_systems import TypeSystem
 from HIR import IRProcessor
 from LIR import LIRProcessor
 
-from backend.C.CAST.transformer.lir_visitor import LIRVisitor
+from backend.C.CAST.transpiler.lir_visitor import LIRVisitor
 from .gcc import compile_c_file, run_compiled_file
 from .context import CompilerContext
 import sys

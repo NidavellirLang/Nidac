@@ -1,2 +1,1 @@
-def get_analyzers():
-    return ()
+ANALYZERS = ()

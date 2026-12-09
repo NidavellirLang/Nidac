@@ -1,2 +1,1 @@
-def get_passers():
-    return ()
+PASSERS = ()

@@ -10,7 +10,6 @@ from language.types import *
 class TypeDefVisitor:
     def __init__(self, ctx):
         self.engine = QueryEngine(ctx)
-        ctx["type_def_engine"] = self.engine
         for resolver_class in RESOLVERS:
             cls = resolver_class()
             if not hasattr(cls, "register"):
@@ -34,9 +33,11 @@ class TypeDefVisitor:
         for sym in self.finalize_waiters:
             self.engine.finalize_symbol(sym)
 
-    def on_end(self):
+    def on_finished(self):
         self.engine.solve()
         self.finalize_symbols()
+
+        return self.engine
 
 
 class TypeDef(Traversal):

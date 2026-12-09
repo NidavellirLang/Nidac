@@ -11,7 +11,7 @@ from .c_utils import *
 from ...nodes import *
 
 
-class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
+class CTranspiler(ValueMixin, TerminatorMixin, InstructionMixin):
     targets = (LIRNode,)
 
     def __init__(self):

@@ -3,9 +3,8 @@ from .builders.expressions import ExpressionBuilder
 from .builders.statements import StatementBuilder
 
 
-def get_symbol_visitors():
-    return (
-        StatementBuilder,
-        ExpressionBuilder,
-        SymbolTreeBuilder,
-    )
+SYMBOL_VISITORS = (
+    StatementBuilder,
+    ExpressionBuilder,
+    SymbolTreeBuilder,
+)

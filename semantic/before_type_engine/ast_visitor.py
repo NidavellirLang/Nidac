@@ -10,14 +10,14 @@ class ASTVisitor(Traversal):
 
     PROCESSORS = DEFAULT_VISITORS
 
-    def run(self, nodes):
+    def before_run(self, nodes):
         builder = next(p for p in self.processors if isinstance(p, StatementBuilder))
         builder.on_start()
 
         for ast in nodes:
             self._register_functions(ast, builder)
 
-        return super().run(nodes)
+        return nodes
 
     def _register_functions(self, ast, builder):
         if isinstance(ast, FunctionAST):

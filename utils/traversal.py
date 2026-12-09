@@ -226,11 +226,13 @@ def iter_children(node):
 class Traversal:
     """Walks a node tree and dispatches to the registered processors.
 
-    Result collection is namespace based: processors declaring
-    ``__only_namespace__`` contribute under their base class name, which lets
-    a processor consume child results produced by another one. At most one
+    Result collection is key based: processors declaring a shared
+    ``namespace`` contribute under that key, which lets a processor consume
+    child results produced by another one. At most one
     processor instance may define ``on_finished()``; when present, :meth:`run`
-    returns whatever it returns and no result maps are retained.
+    returns whatever it returns and no result maps are retained. Subclasses
+    prepare roots per run by overriding :meth:`before_run` instead of
+    :meth:`run`.
     """
 
     PROCESSORS = ()
@@ -271,15 +273,16 @@ class Traversal:
 
     def init_processors(self, processors):
         for processor in processors:
-            if getattr(processor, "__req_ctx__", False):
-                instance = processor(ctx=self.ctx)
-            else:
-                instance = processor()
+            if isinstance(processor, type):
+                if getattr(processor, "__req_ctx__", False):
+                    processor = processor(ctx=self.ctx)
+                else:
+                    processor = processor()
 
-            if getattr(instance, "__no_visitor__", False):
-                self.lifecycle_processors.append(instance)
+            if getattr(processor, "__no_visitor__", False):
+                self.lifecycle_processors.append(processor)
             else:
-                self.processors.append(instance)
+                self.processors.append(processor)
 
         finishers = [
             processor
@@ -311,31 +314,15 @@ class Traversal:
             if requests_childs(processor)
         )
 
-    def get_namespace(self, processor):
-        if not getattr(processor, "__only_namespace__", False):
-            return None
-
-        cls = type(processor)
-
-        while cls is not object and cls.__bases__[0] is not object:
-            cls = cls.__bases__[0]
-
-        if cls is object:
-            raise NidavellirInternalError(
-                f"Namespace base not found for {type(processor).__name__} "
-                f"(module={type(processor).__module__})"
-            )
-
-        return cls
-
     def result_key(self, processor):
         """Key under which ``processor``'s results are collected.
 
-        ``__only_namespace__`` processors share their base namespace;
-        everyone else is keyed by their own class, so requesting child
-        results needs no namespace setup.
+        A processor may declare a shared ``namespace`` class attribute so
+        several processors contribute under one key; everyone else is
+        keyed by their own class, so requesting child results needs no
+        namespace setup.
         """
-        return self.get_namespace(processor) or type(processor)
+        return getattr(processor, "namespace", None) or type(processor)
 
     # ------------------------------------------------------------------
     # Dispatch
@@ -509,7 +496,7 @@ class Traversal:
             interested = set()
 
             for processor, specific, generic in matching:
-                interested.add(self.get_namespace(processor))
+                interested.add(self.result_key(processor))
 
                 requires_response = (
                     self.requires_child_response(specific)
@@ -576,7 +563,7 @@ class Traversal:
                         parent,
                         is_child,
                         specific_children,
-                        self.derived_for(specific, self.get_namespace(processor)),
+                        self.derived_for(specific, getattr(processor, "namespace", None)),
                         node,
                     )
 
@@ -596,7 +583,7 @@ class Traversal:
                         parent,
                         is_child,
                         generic_children,
-                        self.derived_for(generic, self.get_namespace(processor)),
+                        self.derived_for(generic, getattr(processor, "namespace", None)),
                         node,
                     )
 
@@ -642,6 +629,10 @@ class Traversal:
 
     def on_end(self):
         self.call_processor_fn("on_end")
+
+    def before_run(self, nodes):
+        """Prepare roots before a :meth:`run` walk. Identity by default."""
+        return nodes
 
     def walk(self, node, required_namespaces=None):
         """Traverse ``node`` as a root, in a bucket and a history of its own.
@@ -696,6 +687,7 @@ class Traversal:
         own state and decides what :meth:`run` returns. Without a finisher,
         the per-root result maps are returned as a list.
         """
+        nodes = self.before_run(nodes)
         self.on_start()
 
         try:

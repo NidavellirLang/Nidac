@@ -6,7 +6,7 @@ from ....symbol_types import *
 
 
 class StatementBuilder(BaseBuilder):
-    __only_namespace__ = True
+    namespace = BaseBuilder
     targets = (StmtAST,)
 
     def register_function(self, ast):
