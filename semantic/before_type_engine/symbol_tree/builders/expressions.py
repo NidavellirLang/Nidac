@@ -126,6 +126,14 @@ class ExpressionBuilder(BaseBuilder):
         for i, arg in enumerate(args):
             target_fn.args[i].uses.append(arg)
 
+    def _get_call_target(self, name):
+        # normal call
+        lk = self.symbol_table.lookup_func_name(name)
+        if lk is None:
+            lk = self.symbol_table.lookup_assignment_name(name)
+
+        return lk
+
     @v_args(childs=True)
     def visit_CallAST(self, node, childs):
         self._flush_call_args()
@@ -136,7 +144,7 @@ class ExpressionBuilder(BaseBuilder):
                 return self.create(IntrinsicCallSymbol, node, **childs)
 
             name = node.target.name
-            lk = self.symbol_table.lookup_func_name(name)
+            lk = self._get_call_target(name)
 
             symbol = self.create(
                 CallSymbol,
@@ -145,12 +153,18 @@ class ExpressionBuilder(BaseBuilder):
                 **childs,
             )
 
-            if lk.name is None:
-                self._pending_call_args.append((childs.arguments, lk, node.line))
-            else:
-                self._link_call_args(childs.arguments, lk, node.line)
+            # Only a known function can be linked arg -> param here. A
+            # variable target's signature is unknown until the type engine
+            # resolves it, so linking is deferred to there.
+            if isinstance(lk, FunctionSymbol):
+                if lk.name is None:
+                    self._pending_call_args.append((childs.arguments, lk, node.line))
+                else:
+                    self._link_call_args(childs.arguments, lk, node.line)
 
-            lk.uses.append(symbol)
+            if lk is not None:
+                lk.uses.append(symbol)
+
             return symbol
 
         elif isinstance(node.target, FieldAccessAST):

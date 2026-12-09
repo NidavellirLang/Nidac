@@ -83,6 +83,30 @@ class ConstraintSolver:
         self.bindings[typ.id] = resolved
         return resolved
 
+    def _occurs(self, var_id, typ):
+        typ = self.resolve(typ)
+
+        if isinstance(typ, TypeVar):
+            return typ.id == var_id
+
+        if isinstance(typ, FunctionRefType):
+            return self._occurs(var_id, typ.return_type) or any(
+                self._occurs(var_id, arg) for arg in typ.args_type
+            )
+
+        return False
+
+    def _bind(self, var, typ, line=None):
+        if self._occurs(var.id, typ):
+            locations = [loc for loc in (var.line, line) if loc is not None]
+
+            raise NidavellirTypeError(
+                f"Cannot unify {typ} with itself: recursive type is not supported",
+                lines=locations,
+            )
+
+        self.bindings[var.id] = typ
+
     def unify(self, left, right, line=None):
         left_var = left if isinstance(left, TypeVar) else None
         right_var = right if isinstance(right, TypeVar) else None
@@ -94,23 +118,39 @@ class ConstraintSolver:
             return
 
         if isinstance(left, TypeVar):
-            self.bindings[left.id] = right
+            self._bind(left, right, line=line)
             return
 
         if isinstance(right, TypeVar):
-            self.bindings[right.id] = left
+            self._bind(right, left, line=line)
+            return
+
+        locations = [
+            var.line
+            for var in (left_var, right_var)
+            if var is not None and var.line is not None
+        ]
+
+        if line is not None:
+            locations.append(line)
+
+        if isinstance(left, FunctionRefType) and isinstance(right, FunctionRefType):
+            if len(left.args_type) != len(right.args_type):
+                raise NidavellirTypeError(
+                    f"Cannot unify {left} with {right}: "
+                    f"different argument counts "
+                    f"({len(left.args_type)} vs {len(right.args_type)})",
+                    lines=locations,
+                )
+
+            self.unify(left.return_type, right.return_type, line=line)
+
+            for left_arg, right_arg in zip(left.args_type, right.args_type):
+                self.unify(left_arg, right_arg, line=line)
+
             return
 
         if type(left) is not type(right):
-            locations = [
-                var.line
-                for var in (left_var, right_var)
-                if var is not None and var.line is not None
-            ]
-
-            if line is not None:
-                locations.append(line)
-
             raise NidavellirTypeError(
                 f"Cannot unify {left} with {right}", lines=locations
             )

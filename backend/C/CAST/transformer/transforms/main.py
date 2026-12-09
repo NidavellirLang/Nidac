@@ -48,7 +48,7 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
         is_initializer = (
             parent is not None and getattr(parent.this, "initializer", None) is node
         )
-        name = "main" if is_initializer else function_id_to_name(node.id, is_func=True)
+        name = "main" if is_initializer else function_id_to_name(node.id)
 
         return CFunctionDecl(
             name=name,

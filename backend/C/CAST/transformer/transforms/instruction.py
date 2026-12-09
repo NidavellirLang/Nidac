@@ -32,7 +32,7 @@ class InstructionMixin:
         return CVariable(name=variable_id_to_name(node.pointer.id))
 
     def visit_FunctionRef(self, node):
-        return CIdentifier(name=function_id_to_name(node.func_id, is_func=True))
+        return CIdentifier(name=function_id_to_name(node.func_id))
 
     @v_args(parent=True, childs=True)
     def visit_IntrinsicCall(self, node, childs, parent):
@@ -59,7 +59,7 @@ class InstructionMixin:
 
     @v_args(parent=True, childs=True)
     def visit_Call(self, node, childs, parent):
-        assert isinstance(childs.function, CIdentifier)
+        assert isinstance(childs.function, (CIdentifier, CVariable))
 
         call = CCall(callee=childs.function, args=tuple(childs.args))
         name = variable_id_to_name(node.id)
