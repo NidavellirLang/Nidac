@@ -32,7 +32,9 @@ class ExpressionResolver:
 
     def DeclareSymbol(self, query, symbol):
         if symbol.type is None:
-            symbol.type = query.create_type_var(name=f"decl_{symbol.node_id}")
+            symbol.type = query.create_type_var(
+                name=f"decl_{symbol.node_id}", line=symbol.ast_node.line
+            )
 
         declared = symbol.type
 
@@ -64,6 +66,13 @@ class ExpressionResolver:
         if not declared_result.ok:
             raise declared_result.error
 
+        # Prefer the declared symbol's own type (TypeVar for inferred decls):
+        # it carries the declaration line, unlike the value type DeclareSymbol
+        # returns.
+        declared_type = (
+            declared.type if declared.type is not None else declared_result.type
+        )
+
         if symbol.value is not None:
             value_result = query(
                 QueryKey(
@@ -76,16 +85,18 @@ class ExpressionResolver:
                 raise value_result.error
 
             query.add_equality(
-                declared_result.type,
+                declared_type,
                 value_result.type,
                 line=symbol.ast_node.line,
             )
 
         if symbol.type is None:
-            symbol.type = query.create_type_var(name=f"assign_{symbol.node_id}")
+            symbol.type = query.create_type_var(
+                name=f"assign_{symbol.node_id}", line=symbol.ast_node.line
+            )
 
         query.add_equality(
-            declared_result.type,
+            declared_type,
             symbol.type,
             line=symbol.ast_node.line,
         )
@@ -97,7 +108,9 @@ class ExpressionResolver:
 
     def BinaryOpSymbol(self, query, symbol):
         if symbol.type is None:
-            symbol.type = query.create_type_var(name=f"binop_{symbol.node_id}")
+            symbol.type = query.create_type_var(
+                name=f"binop_{symbol.node_id}", line=symbol.ast_node.line
+            )
 
         sym_type = symbol.type
         left = query(
@@ -119,8 +132,12 @@ class ExpressionResolver:
         if op in self._LOGIC_OPS:
             return BooleanType()
         if op in self._ARITH_OPS:
-            result_tv = query.create_type_var(name=f"arith_{symbol.node_id}")
-            query.add_operator(op, left_type, right_type, result_tv)
+            result_tv = query.create_type_var(
+                name=f"arith_{symbol.node_id}", line=symbol.ast_node.line
+            )
+            query.add_operator(
+                op, left_type, right_type, result_tv, line=symbol.ast_node.line
+            )
             query.add_equality(sym_type, result_tv, line=symbol.ast_node.line)
             return result_tv
 
@@ -187,7 +204,8 @@ class ExpressionResolver:
 
         if not isinstance(target.type, CallableType):
             raise NidavellirTypeError(
-                f"Cannot call non-callable type {target.type} at {symbol.ast_node.line}"
+                f"Cannot call non-callable type {target.type}",
+                line=symbol.ast_node.line,
             )
 
         fn_signature_qr = query(
@@ -209,7 +227,9 @@ class ExpressionResolver:
                 line=symbol.ast_node.line,
             )
 
-        result_tv = query.create_type_var(name=f"call_{symbol.node_id}")
+        result_tv = query.create_type_var(
+            name=f"call_{symbol.node_id}", line=symbol.ast_node.line
+        )
         query.add_equality(
             target.type.return_type,
             result_tv,
@@ -229,7 +249,8 @@ class ExpressionResolver:
             intrinsic.type.params.check(symbol.arguments)
         except Exception as e:
             raise NidavellirTypeError(
-                f"Intrinsic {intrinsic.name} called with invalid arguments at {symbol.ast_node.line}"
+                f"Intrinsic {intrinsic.name} called with invalid arguments",
+                line=symbol.ast_node.line,
             )
 
         return intrinsic.type.return_type

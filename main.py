@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from utils import SysArgs
 from nidac import Nidac
 

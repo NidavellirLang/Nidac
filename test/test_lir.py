@@ -75,20 +75,32 @@ def function(name, args, body, type=FN, is_main=False):
     )
 
 
+_FUNCTIONS = {}
+
+
 def lower(*hirs):
-    return LIRProcessor(list(hirs), {}).run()
+    module = LIRProcessor(list(hirs), {}).run()
+
+    functions = {}
+    non_main = iter(module.functions)
+
+    for hir in hirs:
+        if hir.is_main_func:
+            functions[hir.name] = module.initializer
+        else:
+            functions[hir.name] = next(non_main)
+
+    _FUNCTIONS[id(module)] = functions
+    return module
+
+
+def function_id(module, name):
+    return _FUNCTIONS[id(module)][name].id
 
 
 def instructions(module, name):
-    functions = [*module.functions]
-    if module.initializer is not None:
-        functions.append(module.initializer)
-
-    for fn in functions:
-        if fn.name == name:
-            return [ins for block in fn.blocks for ins in block.instructions]
-
-    raise AssertionError(f"function not found: {name}")
+    fn = _FUNCTIONS[id(module)][name]
+    return [ins for block in fn.blocks for ins in block.instructions]
 
 
 def calls(module, name):
@@ -138,7 +150,7 @@ def verify(module):
                     value = getattr(ins, field, None)
                     if isinstance(value, Instruction) and value.id is not None:
                         assert value.id in defined, (
-                            fn.name,
+                            fn.id,
                             type(ins).__name__,
                             field,
                             type(value).__name__,
@@ -147,7 +159,7 @@ def verify(module):
                 for value in getattr(ins, "args", ()):
                     if isinstance(value, Instruction) and value.id is not None:
                         assert value.id in defined, (
-                            fn.name,
+                            fn.id,
                             type(ins).__name__,
                             "arg",
                             type(value).__name__,
@@ -195,7 +207,7 @@ def test_simple_call():
 
     assert len(add_calls) == 1
     assert isinstance(add_calls[0].function, FunctionRef)
-    assert add_calls[0].function.name == "add"
+    assert add_calls[0].function.func_id == function_id(module, "add")
     assert [type(arg) for arg in add_calls[0].args] == [Constant, Constant]
 
 
@@ -227,10 +239,10 @@ def test_nested_call():
     main_calls = calls(module, "main")
 
     assert len(main_calls) == 2
-    assert main_calls[0].function.name == "add"
-    assert main_calls[1].function.name == "inc"
+    assert main_calls[0].function.func_id == function_id(module, "add")
+    assert main_calls[1].function.func_id == function_id(module, "inc")
     assert isinstance(main_calls[1].args[0], Call)
-    assert main_calls[1].args[0].function.name == "add"
+    assert main_calls[1].args[0].function.func_id == function_id(module, "add")
 
 
 def test_forward_reference():
@@ -256,7 +268,7 @@ def test_forward_reference():
     f_calls = calls(module, "f")
 
     assert len(f_calls) == 1
-    assert f_calls[0].function.name == "g"
+    assert f_calls[0].function.func_id == function_id(module, "g")
 
 
 def test_parameter_assignment():
@@ -340,7 +352,7 @@ def test_void_call():
     reset_calls = calls(module, "main")
 
     assert len(reset_calls) == 1
-    assert reset_calls[0].function.name == "reset"
+    assert reset_calls[0].function.func_id == function_id(module, "reset")
     assert reset_calls[0].args == []
     assert module.functions[0].blocks[0].terminator.value is None
 

@@ -34,7 +34,12 @@ class Expressions:
         return Constant(value=None, type=node.type, id=self.id_alloc.alloc())
 
     def visit_FunctionRefIR(self, node):
-        return self._make_function_ref(node, node.name, node.type)
+        func_id = self.lowerer.function_ids.get(node.name)
+
+        if func_id is None:
+            func_id = self.id_alloc.alloc()
+
+        return self._make_function_ref(node, func_id, node.type)
 
     def visit_ParameterIR(self, node):
         arg = Argument(name=node.name, type=node.type, id=self.id_alloc.alloc())
@@ -61,7 +66,7 @@ class Expressions:
             raise NidavellirNameError(f"Variable '{name}' not found") from None
 
         if isinstance(target, (Function, FunctionIR)):
-            return self._make_function_ref(node, target.name, target.type)
+            return self._make_function_ref(node, self._function_id(target), target.type)
 
         return target
 
@@ -119,22 +124,34 @@ class Expressions:
 
         return operation
 
+    def _function_id(self, target):
+        if isinstance(target, Function):
+            return target.id
+
+        if isinstance(target, FunctionIR):
+            return self.lowerer.function_ids[target.name]
+
+        if isinstance(target, str):
+            return self.lowerer.function_ids[target]
+
+        raise NotImplementedError(type(target))
+
     def _function_ref(self, node, target) -> Value:
         if isinstance(target, (Function, FunctionIR)):
-            return self._make_function_ref(node, target.name, target.type)
+            return self._make_function_ref(node, self._function_id(target), target.type)
 
         if isinstance(target, str):
             target_type = getattr(node.target, "type", None)
-            return self._make_function_ref(node, target, target_type)
+            return self._make_function_ref(node, self._function_id(target), target_type)
 
         if isinstance(target, Value):
             return materialize(self.block_manager, self.id_alloc, target)
 
         raise NotImplementedError(f"Unsupported call target: {type(target).__name__}")
 
-    def _make_function_ref(self, node, name: str, target_type=None) -> FunctionRef:
+    def _make_function_ref(self, node, func_id: int, target_type=None) -> FunctionRef:
         return FunctionRef(
-            name=name,
+            func_id=func_id,
             type=target_type or node.type,
             id=self.id_alloc.alloc(),
         )

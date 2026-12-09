@@ -22,6 +22,7 @@ class LIRWalker:
         self.id_alloc = RawIdAlloc()
         self.scope_manager = ScopeManager()
         self.block_manager = BlockManager()
+        self.function_ids = {}
 
         self.statements = Statements(self)
         self.expressions = Expressions(self)
@@ -85,6 +86,7 @@ class LIRWalker:
         for hir in hirs:
             if isinstance(hir, FunctionIR):
                 self.scope_manager.add_function(hir.name, hir)
+                self.function_ids[hir.name] = self.id_alloc.alloc()
 
         for hir in hirs:
             if isinstance(hir, FunctionIR):

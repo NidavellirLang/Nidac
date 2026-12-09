@@ -13,7 +13,7 @@ from .values import Argument
 class Function(LIRNode):
     __children__: ClassVar[tuple] = ("args", "blocks")
 
-    name: str
+    id: int
     args: list[Argument] = dc_field(default_factory=list)
     blocks: list[BasicBlock] = dc_field(default_factory=list)
     # Alias of a ``blocks`` member, captured at function-scope entry;

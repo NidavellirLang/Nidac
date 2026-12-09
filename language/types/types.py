@@ -10,7 +10,7 @@ class Type(TreeReprMixin):
     is_user_defined: bool = False
 
     def __repr__(self):
-        return f"NidaType: {self.__class__.__name__}"
+        return _USER_NAMES.get(type(self), type(self).__name__)
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
@@ -65,3 +65,18 @@ class NoneType(Type):
 @dataclass(repr=False, slots=True, kw_only=True)
 class ClassType(Type):
     pass
+
+
+_USER_NAMES = {
+    IntType: "int",
+    FloatType: "float",
+    BooleanType: "bool",
+    StringType: "str",
+    NoneType: "none",
+    Numeric: "number",
+    CallableType: "callable",
+    FunctionRefType: "function",
+    IntrinsicCallableType: "intrinsic",
+    ClassType: "class",
+    Type: "type",
+}

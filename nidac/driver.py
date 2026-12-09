@@ -1,5 +1,5 @@
 from utils import SysArgs, ExecutionTimer
-from utils.errors import NidavellirFileNotFoundError
+from utils.errors import NidavellirFileNotFoundError, NidavellirNotImplementedError
 
 from pathlib import Path
 
@@ -9,8 +9,8 @@ from import_systems import ImportSystem
 from type_systems import TypeSystem
 from HIR import IRProcessor
 from LIR import LIRProcessor
-from backend.C import C_Gen
-from backend.C import HeaderGenerator
+
+from backend.C.CAST.transformer.lir_visitor import LIRVisitor
 from .gcc import compile_c_file, run_compiled_file
 from .context import CompilerContext
 import sys
@@ -21,8 +21,8 @@ sys.set_int_max_str_digits(0)
 class Nidac:
     """Nidavellir compiler driver.
 
-    Owns the pipeline state (AST -> HIR -> LIR -> C -> binary) and exposes
-    one entry point per stage so callers can stop anywhere in between.
+    Owns the pipeline state (AST -> HIR -> LIR -> CAST -> C -> binary) and
+    exposes one entry point per stage so callers can stop anywhere in between.
     """
 
     def __init__(
@@ -45,12 +45,16 @@ class Nidac:
 
         self.hir = None
         self.lir = None
+        self.cast = None
         self.final_c_code = None
-        self.c_gen = None
 
     # ------------------------------------------------------------------
     # Pipeline
     # ------------------------------------------------------------------
+
+    def _print_time(self, timer: ExecutionTimer):
+        if SysArgs.print_compile_time:
+            timer.print()
 
     def compile(self):
         """Run the whole pipeline, honouring --stop-after and --no-binary-compile."""
@@ -59,7 +63,7 @@ class Nidac:
         timer.start("Parser")
         self.parse()
         if SysArgs.stop_after == "ast" or SysArgs.stop_after == "lark-tree":
-            return timer.print()
+            return self._print_time(timer)
 
         timer.start("Import Systems")
         self.import_systems()
@@ -67,34 +71,38 @@ class Nidac:
         timer.start("Semantic Analyzer")
         self.analyze()
         if SysArgs.stop_after == "semantic":
-            return timer.print()
+            return self._print_time(timer)
 
         timer.start("Type Engine")
         self.type_def()
         if SysArgs.stop_after in ("type-engine", "type-tree"):
-            return timer.print()
+            return self._print_time(timer)
 
         timer.start("HIR Generator")
         self.HIRGen()
         if SysArgs.stop_after == "hir":
-            return timer.print()
+            return self._print_time(timer)
 
         timer.start("LIR Generator")
         self.LIRGen()
         if SysArgs.stop_after == "lir":
-            return timer.print()
+            return self._print_time(timer)
+
+        timer.start("CAST Generator")
+        self.CASTGen()
+        if SysArgs.stop_after == "cast":
+            return self._print_time(timer)
 
         timer.start("C Generator")
         self.emit_c11()
         if SysArgs.stop_after == "c":
-            return timer.print()
+            return self._print_time(timer)
 
         timer.start("Binary Compiler")
         if not SysArgs.no_binary_compile:
             self.compile_binary()
 
-        if SysArgs.print_compile_time:
-            timer.print()
+        self._print_time(timer)
 
     # ------------------------------------------------------------------
     # Frontend
@@ -123,10 +131,7 @@ class Nidac:
             self.parse()
 
         self.visitor = Visitor(self.ctx)
-        self.visitor.run(self.asts)
-
-        self.symbol_table = self.ctx.get("symbol_table")
-        self.symbol_tree = self.ctx.get("symbol_tree", [])
+        self.symbol_table, self.symbol_tree = self.visitor.run(self.asts)
 
         if SysArgs.dump_ast_after_semantic:
             print("===== AST (after semantic analysis) =====")
@@ -158,6 +163,16 @@ class Nidac:
             print("===== LIR =====")
             print(self.lir)
 
+    def CASTGen(self):
+        if self.lir is None:
+            self.LIRGen()
+
+        self.cast = LIRVisitor(self.ctx).run([self.lir])
+
+        if SysArgs.dump_cast:
+            print("===== CAST =====")
+            print(self.cast)
+
     # ------------------------------------------------------------------
     # Backend
     # ------------------------------------------------------------------
@@ -176,12 +191,12 @@ class Nidac:
             #             raise Exception(f"No include path for module '{dep.name}'")
             #         extra_include.append(dep.include_path.name)
 
-            c_gen = C_Gen(module.lirs, self.ctx)
-            module.c_code = c_gen.gen_from_list(module.lirs)
-            c_nodes = c_gen.c_nodes
+            # c_gen = C_Gen(module.lirs, self.ctx)
+            # module.c_code = c_gen.gen_from_list(module.lirs)
+            # c_nodes = c_gen.c_nodes
 
-            h_gen = HeaderGenerator(module.name, c_nodes)
-            module.header_code = h_gen.gen_Header()
+            # h_gen = HeaderGenerator(module.name, c_nodes)
+            # module.header_code = h_gen.gen_Header()
 
             c_path = module.path.parent / "__nidacache__" / f"{module.name}.c"
             c_header_path = module.path.parent / "__nidacache__" / f"{module.name}.h"
@@ -202,19 +217,10 @@ class Nidac:
             self.ctx.add_c_source(c_path)
 
     def emit_c11(self):
-        if self.lir is None:
-            self.LIRGen()
+        if self.cast is None:
+            self.CASTGen()
 
-        self.generate_dependencies_c_code()
-
-        self.c_gen = C_Gen(self.lir, self.ctx)
-        self.final_c_code = self.c_gen.gen_from_list(self.lir)
-
-        if SysArgs.dump_c:
-            print("===== C Code =====")
-            print(self.final_c_code)
-            print("===== C Nodes =====")
-            print(self.c_gen.c_nodes)
+        raise NidavellirNotImplementedError("CAST -> C emission not implemented")
 
     def compile_binary(self):
         if self.final_c_code is None:
@@ -241,7 +247,7 @@ class Nidac:
 
     def read_file(self):
         if self.file_path is None:
-            raise ValueError("file_path must be provided when source is None")
+            raise NidavellirFileNotFoundError("No file path provided")
 
         path = Path(self.file_path).expanduser().resolve()
 

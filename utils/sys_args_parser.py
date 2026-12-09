@@ -157,6 +157,12 @@ class SysArgsClass:
         )
 
         parser.add_argument(
+            "--dump-cast",
+            action="store_true",
+            help="Dump CAST",
+        )
+
+        parser.add_argument(
             "-dplt",
             "--dump-lexer-tree",
             action="store_true",
@@ -167,7 +173,7 @@ class SysArgsClass:
             "-sta",
             "--stop-after",
             type=str,
-            choices=["lark-tree", "ast", "semantic", "type-tree", "type-engine", "hir", "lir", "c"],
+            choices=["lark-tree", "ast", "semantic", "type-tree", "type-engine", "hir", "lir", "cast", "c"],
             default=None,
             help="Stop after the specified pipeline stage",
         )

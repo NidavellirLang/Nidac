@@ -24,4 +24,4 @@ class Constant(Value):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class FunctionRef(Value):
-    name: str
+    func_id: int

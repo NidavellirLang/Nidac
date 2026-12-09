@@ -4,6 +4,16 @@ from utils.errors import *
 from ..query.keys import TypeVar
 from .constraints import *
 
+_OP_SYMBOLS = {
+    BinaryOp.ADD: "+",
+    BinaryOp.SUB: "-",
+    BinaryOp.MUL: "*",
+    BinaryOp.DIV: "/",
+    BinaryOp.MOD: "%",
+    BinaryOp.AND: "and",
+    BinaryOp.OR: "or",
+}
+
 
 class ConstraintSolver:
     def __init__(self):
@@ -55,8 +65,8 @@ class ConstraintSolver:
                 return IntType()
 
         raise NidavellirTypeError(
-            f"Invalid operands for operator '{op}': "
-            f"{type(left).__name__} and {type(right).__name__}",
+            f"Invalid operands for operator '{_OP_SYMBOLS.get(op, op.name)}': "
+            f"{left} and {right}",
             line=line,
         )
 
@@ -74,6 +84,9 @@ class ConstraintSolver:
         return resolved
 
     def unify(self, left, right, line=None):
+        left_var = left if isinstance(left, TypeVar) else None
+        right_var = right if isinstance(right, TypeVar) else None
+
         left = self.resolve(left)
         right = self.resolve(right)
 
@@ -89,7 +102,18 @@ class ConstraintSolver:
             return
 
         if type(left) is not type(right):
-            raise NidavellirTypeError(f"Cannot unify {left} with {right}", line=line)
+            locations = [
+                var.line
+                for var in (left_var, right_var)
+                if var is not None and var.line is not None
+            ]
+
+            if line is not None:
+                locations.append(line)
+
+            raise NidavellirTypeError(
+                f"Cannot unify {left} with {right}", lines=locations
+            )
 
     def solve(self):
         # Fixpoint: operator constraints whose operands are still TypeVars
@@ -117,7 +141,9 @@ class ConstraintSolver:
                         getattr(constraint, "line", None),
                     )
 
-                    self.unify(constraint.result, result)
+                    self.unify(
+                        constraint.result, result, line=getattr(constraint, "line", None)
+                    )
 
                 elif isinstance(constraint, UnaryOperatorConstraint):
                     pending.append(constraint)

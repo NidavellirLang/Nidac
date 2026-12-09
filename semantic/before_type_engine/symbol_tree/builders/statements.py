@@ -55,7 +55,7 @@ class StatementBuilder(BaseBuilder):
     @v_args(childs=True)
     def visit_StorageDeclarationAST(self, node, childs=None):
         name = node.target.name
-        symbol = self.create(DeclareSymbol, node, value=None, **childs)
+        symbol = self.create(DeclareSymbol, node, type=node.type, value=None, **childs)
         self.symbol_table.define_assignment_name(name, symbol)
         return symbol
 

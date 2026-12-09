@@ -10,7 +10,6 @@ class BaseBuilder:
         self.ctx = ctx
         self.id_alloc = None
         self.symbol_table = None
-        self.symbol_tree = []
 
     def on_start(self):
         self.id_alloc = self.ctx["id_alloc"]

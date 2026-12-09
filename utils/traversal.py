@@ -17,7 +17,10 @@ with plain values; the non-node entries are ignored.
 Processors are plain classes registered per layer. They expose
 ``visit_<NodeType>`` methods, may restrict themselves to a node subset with a
 ``targets`` attribute, and opt into extra arguments through :func:`v_args`.
-Results travel up as namespaced child results. Processors can also derive side
+Results travel up as namespaced child results; processors without a namespace
+are keyed by their own class. :meth:`Traversal.run` returns the per-root
+result maps, and :meth:`Traversal.evaluate` does the same for a single root.
+Processors can also derive side
 data of their own and publish it upward: each node hands its children a mutable
 :class:`DerivedData` bucket, and whatever a child writes there is merged into
 the bucket of its parent. Buckets are per node and per namespace, so nested
@@ -225,7 +228,9 @@ class Traversal:
 
     Result collection is namespace based: processors declaring
     ``__only_namespace__`` contribute under their base class name, which lets
-    a processor consume child results produced by another one.
+    a processor consume child results produced by another one. At most one
+    processor instance may define ``on_finished()``; when present, :meth:`run`
+    returns whatever it returns and no result maps are retained.
     """
 
     PROCESSORS = ()
@@ -234,7 +239,15 @@ class Traversal:
     #: this so every node is handed to the processors once.
     VISIT_ONCE = False
 
-    __slots__ = ("ctx", "processors", "lifecycle_processors", "bucket", "seen")
+    __slots__ = (
+        "ctx",
+        "processors",
+        "lifecycle_processors",
+        "bucket",
+        "seen",
+        "finisher",
+        "collect_keys",
+    )
 
     def __init__(self, ctx=None, processors=None):
         self.ctx = ctx
@@ -243,6 +256,10 @@ class Traversal:
         self.lifecycle_processors = []
         self.bucket = DerivedData({})
         self.seen = set() if self.VISIT_ONCE else None
+        #: The single processor defining ``on_finished``, if any.
+        self.finisher = None
+        #: Result keys worth collecting: processors requesting child results.
+        self.collect_keys = frozenset()
 
         self.init_processors(
             self.PROCESSORS if processors is None else processors,
@@ -264,6 +281,36 @@ class Traversal:
             else:
                 self.processors.append(instance)
 
+        finishers = [
+            processor
+            for processor in (*self.processors, *self.lifecycle_processors)
+            if callable(getattr(processor, "on_finished", None))
+        ]
+
+        if len(finishers) > 1:
+            names = ", ".join(type(p).__name__ for p in finishers)
+            raise NidavellirInternalError(
+                f"Only one processor may define on_finished, got: {names}"
+            )
+
+        self.finisher = finishers[0] if finishers else None
+
+        def requests_childs(processor):
+            for name in dir(processor):
+                fn = getattr(processor, name, None)
+                fn = getattr(fn, "__func__", fn)
+
+                if callable(fn) and getattr(fn, "__req_children__", False):
+                    return True
+
+            return False
+
+        self.collect_keys = frozenset(
+            self.result_key(processor)
+            for processor in self.processors
+            if requests_childs(processor)
+        )
+
     def get_namespace(self, processor):
         if not getattr(processor, "__only_namespace__", False):
             return None
@@ -280,6 +327,15 @@ class Traversal:
             )
 
         return cls
+
+    def result_key(self, processor):
+        """Key under which ``processor``'s results are collected.
+
+        ``__only_namespace__`` processors share their base namespace;
+        everyone else is keyed by their own class, so requesting child
+        results needs no namespace setup.
+        """
+        return self.get_namespace(processor) or type(processor)
 
     # ------------------------------------------------------------------
     # Dispatch
@@ -468,16 +524,7 @@ class Traversal:
                 if not requires_response:
                     continue
 
-                namespace = self.get_namespace(processor)
-
-                if namespace is None:
-                    raise NidavellirInternalError(
-                        f"{type(processor).__name__} requires child results "
-                        f"for node {type(node).__name__} "
-                        "but does not define a namespace"
-                    )
-
-                requested.add(namespace)
+                requested.add(self.result_key(processor))
 
             if required_namespaces is not None:
                 requested.intersection_update(required_namespaces)
@@ -489,15 +536,15 @@ class Traversal:
             result = {}
 
             for processor, specific, generic in matching:
-                namespace = self.get_namespace(processor)
+                key = self.result_key(processor)
 
                 if (
                     required_namespaces is not None
-                    and namespace not in required_namespaces
+                    and key not in required_namespaces
                 ):
                     collect_result = False
                 else:
-                    collect_result = namespace is not None
+                    collect_result = key in self.collect_keys
 
                 specific_res = None
 
@@ -518,7 +565,7 @@ class Traversal:
 
                     if specific_requires:
                         specific_children = self.calculate_children(
-                            namespace,
+                            key,
                             child_results,
                             node,
                             visitor_name=getattr(specific, "__name__", type(specific).__name__),
@@ -529,7 +576,7 @@ class Traversal:
                         parent,
                         is_child,
                         specific_children,
-                        self.derived_for(specific, namespace),
+                        self.derived_for(specific, self.get_namespace(processor)),
                         node,
                     )
 
@@ -538,7 +585,7 @@ class Traversal:
 
                     if generic_requires:
                         generic_children = self.calculate_children(
-                            namespace,
+                            key,
                             child_results,
                             node,
                             visitor_name=getattr(generic, "__name__", type(generic).__name__),
@@ -549,7 +596,7 @@ class Traversal:
                         parent,
                         is_child,
                         generic_children,
-                        self.derived_for(generic, namespace),
+                        self.derived_for(generic, self.get_namespace(processor)),
                         node,
                     )
 
@@ -557,7 +604,7 @@ class Traversal:
                         specific_res = generic_result
 
                 if collect_result:
-                    result[namespace] = specific_res
+                    result[key] = specific_res
 
             return result
 
@@ -620,11 +667,47 @@ class Traversal:
             self.seen = seen
             self.bucket = bucket
 
+    def evaluate(self, node, required_namespaces=None):
+        """Walk one root bottom-up and return its result map.
+
+        Like :meth:`walk`, but hands back the ``{result_key: value}``
+        mapping instead of the derived-data bucket, so a single bottom-up
+        computation over one root needs no side channel.
+        """
+        seen = self.seen
+        bucket = self.bucket
+
+        if seen is not None:
+            self.seen = set()
+
+        self.bucket = DerivedData({})
+
+        try:
+            return self.visit(node, None, False, required_namespaces)
+        finally:
+            self.seen = seen
+            self.bucket = bucket
+
     def run(self, nodes):
+        """Visit every root, then hand back the finisher's return.
+
+        When a processor defines ``on_finished`` (only one may), results are
+        not retained at all: the finisher owns whatever it needs from its
+        own state and decides what :meth:`run` returns. Without a finisher,
+        the per-root result maps are returned as a list.
+        """
         self.on_start()
 
         try:
-            for node in nodes:
-                self.visit(node)
+            if self.finisher is not None:
+                for node in nodes:
+                    self.visit(node)
+            else:
+                results = [self.visit(node) for node in nodes]
         finally:
             self.on_end()
+
+        if self.finisher is not None:
+            return self.finisher.on_finished()
+
+        return results

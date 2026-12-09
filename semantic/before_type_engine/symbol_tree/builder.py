@@ -16,9 +16,11 @@ class SymbolTreeBuilder(BaseBuilder):
         self.symbol_table = SymbolTableManager()
         ctx["symbol_table"] = self.symbol_table
 
-        # Top level symbols, published for the type engine.
+        # Top level symbols; handed back through on_finished.
         self.symbol_tree = []
-        ctx["symbol_tree"] = self.symbol_tree
+
+    def on_finished(self):
+        return self.symbol_table, self.symbol_tree
 
     def resolve_NamedTypeAST(self, ast):
         type_cls = TypeResolver.resolve_simple_type(

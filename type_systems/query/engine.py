@@ -36,9 +36,9 @@ class QueryEngine:
     def add_operator(self, op, left, right, result, line=None):
         self.solver.add_operator(op, left, right, result, line)
 
-    def create_type_var(self, name=None):
+    def create_type_var(self, name=None, line=None):
         self._type_var_counter += 1
-        return TypeVar(id=self._type_var_counter, name=name)
+        return TypeVar(id=self._type_var_counter, name=name, line=line)
 
     def __call__(self, key: QueryKey):
         return self.execute(key)
@@ -59,7 +59,9 @@ class QueryEngine:
             var = self._cycle_vars.get(key)
 
             if var is None:
-                var = self.create_type_var(name=f"cycle_{key.target_id}")
+                symbol = self.get_symbol(key.target_id)
+                line = getattr(getattr(symbol, "ast_node", None), "line", None)
+                var = self.create_type_var(name=f"cycle_{key.target_id}", line=line)
                 self._cycle_vars[key] = var
 
             return QueryResult(type=var)
@@ -108,13 +110,19 @@ class QueryEngine:
         if isinstance(ret_type, FunctionRefType):
             ret_type = ret_type.return_type
         elif ret_type is None:
-            ret_type = symbol.type = self.create_type_var(name=f"fn_{symbol.node_id}")
+            ret_type = symbol.type = self.create_type_var(
+                name=f"fn_{symbol.node_id}",
+                line=getattr(symbol.ast_node, "line", None),
+            )
 
         arg_types = []
 
         for arg in symbol.args:
             if arg.type is None:
-                arg.type = self.create_type_var(name=f"fn_arg_{arg.node_id}")
+                arg.type = self.create_type_var(
+                    name=f"fn_arg_{arg.node_id}",
+                    line=getattr(arg.ast_node, "line", None),
+                )
 
             arg_types.append(arg.type)
 

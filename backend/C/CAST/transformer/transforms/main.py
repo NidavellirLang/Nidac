@@ -1,0 +1,61 @@
+from language.types import FunctionRefType, NoneType
+from utils.traversal import v_args
+
+from LIR.lirs import LIRNode
+
+from ...nodes import CBlock, CFunctionDecl
+from .terminator import TerminatorMixin
+from .value import ValueMixin
+from .instruction import InstructionMixin
+from .c_utils import id_to_name
+
+
+class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
+    targets = (LIRNode,)
+
+    def __init__(self):
+        self.root = None
+
+    @v_args(childs=True)
+    def visit_Module(self, node, childs):
+        functions = tuple(childs.functions)
+
+        if "initializer" in childs:
+            functions += (childs.initializer,)
+
+        self.root = functions
+        return self.root
+
+    @v_args(parent=True, childs=True)
+    def visit_Function(self, node, childs, parent):
+        if isinstance(node.type, FunctionRefType):
+            return_type = node.type.return_type
+        else:
+            return_type = node.type
+
+        assert return_type
+
+        is_initializer = (
+            parent is not None and getattr(parent.this, "initializer", None) is node
+        )
+        name = "main" if is_initializer else id_to_name(node.id, is_func=True)
+
+        # TODO: params lowering (Argument -> CParam)
+        return CFunctionDecl(
+            name=name,
+            params=(),
+            body=tuple(childs.blocks),
+            return_type=return_type,
+        )
+
+    @v_args(childs=True)
+    def visit_BasicBlock(self, node, childs):
+        body = tuple(childs.instructions)
+
+        if "terminator" in childs:
+            body += (childs.terminator,)
+
+        return CBlock(label=f"bb{node.id}", body=body)
+
+    def on_finished(self):
+        return self.root

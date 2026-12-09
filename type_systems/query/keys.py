@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 from language.types import Type
-from utils.errors import NidavellirError
+from utils.errors import Line, NidavellirError
 from utils.tree_utils import TreeReprMixin
 
 
@@ -36,3 +36,4 @@ class TypeVar(TreeReprMixin):
     name: str
     id: int
     binding: Type | TypeVar | None = None
+    line: Line | None = None

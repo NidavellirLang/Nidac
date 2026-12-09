@@ -24,11 +24,11 @@ class Statements:
         blocks, entry_block = self.block_manager.end_function()
 
         func = Function(
-            name=node.name,
             args=args,
             blocks=blocks,
             entry_block=entry_block,
             type=node.type,
+            id=self.lowerer.function_ids[node.name],
         )
 
         if node.is_main_func:
@@ -73,14 +73,18 @@ class Statements:
         elif isinstance(node.target, str):
             name = node.target
         else:
-            raise NotImplementedError(f"Unsupported assign target: {type(node.target).__name__}")
+            raise NotImplementedError(
+                f"Unsupported assign target: {type(node.target).__name__}"
+            )
 
         try:
             pointer = self.scope_manager.get(name)
         except KeyError:
             raise NidavellirNameError(f"Variable '{name}' not found") from None
 
-        store = Store(pointer=pointer, value=materialize(self.block_manager, self.id_alloc, value))
+        store = Store(
+            pointer=pointer, value=materialize(self.block_manager, self.id_alloc, value)
+        )
         self.block_manager.add_instruction(store)
 
     def visit_ReturnIR(self, node):
