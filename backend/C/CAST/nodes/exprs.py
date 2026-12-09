@@ -12,3 +12,14 @@ class CNumber(CExpr):
 @dataclass(**DATACLASS_ARGS)
 class CVariable(CExpr):
     name: str
+
+
+@dataclass(**DATACLASS_ARGS)
+class CCall(CExpr):
+    callee: CExpr
+    args: tuple[CExpr] = ()
+
+
+@dataclass(frozen=True, slots=True, repr=False, kw_only=True)
+class CIdentifier(CExpr):
+    name: str

@@ -1,13 +1,14 @@
 from language.types import FunctionRefType, NoneType
 from utils.traversal import v_args
 
-from LIR.lirs import LIRNode
+from LIR.lirs import Function, LIRNode
 
-from ...nodes import CBlock, CFunctionDecl
 from .terminator import TerminatorMixin
 from .value import ValueMixin
 from .instruction import InstructionMixin
 from .c_utils import id_to_name
+
+from ...nodes import *
 
 
 class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
@@ -26,6 +27,15 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
         self.root = functions
         return self.root
 
+    @v_args(parent=True)
+    def visit_Argument(self, node, parent):
+        name = id_to_name(node.id)
+
+        if parent is not None and isinstance(parent.this, Function):
+            return CParam(name=name, type=node.type)
+
+        return CVariable(name=name)
+
     @v_args(parent=True, childs=True)
     def visit_Function(self, node, childs, parent):
         if isinstance(node.type, FunctionRefType):
@@ -40,17 +50,18 @@ class CTransformer(ValueMixin, TerminatorMixin, InstructionMixin):
         )
         name = "main" if is_initializer else id_to_name(node.id, is_func=True)
 
-        # TODO: params lowering (Argument -> CParam)
         return CFunctionDecl(
             name=name,
-            params=(),
+            params=tuple(childs.args),
             body=tuple(childs.blocks),
             return_type=return_type,
         )
 
     @v_args(childs=True)
     def visit_BasicBlock(self, node, childs):
-        body = tuple(childs.instructions)
+        body = tuple(
+            ins for ins in childs.instructions if not isinstance(ins, CVariable)
+        )
 
         if "terminator" in childs:
             body += (childs.terminator,)
