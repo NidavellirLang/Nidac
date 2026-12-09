@@ -50,10 +50,7 @@ class InstructionMixin:
             if isinstance(call, CGroup):
                 return call
 
-            if isinstance(node.type, NoneType):
-                return CExprStmt(expr=call)
-
-            return CAssignment(name=name, value=call)
+            return CExprStmt(expr=call)
 
         return CVariable(name=name)
 
@@ -65,16 +62,12 @@ class InstructionMixin:
         name = variable_id_to_name(node.id)
 
         if parent is not None and isinstance(parent.this, BasicBlock):
-            return CAssignment(name=name, value=call)
+            return CExprStmt(expr=call)
 
         return CVariable(name=name)
 
     @v_args(parent=True, childs=True)
     def visit_Binary(self, node, childs, parent):
-        expr = CBinaryOp(op=node.op, left=childs.left, right=childs.right)
-        name = variable_id_to_name(node.id)
+        assert parent is not None, "bare binary expression has no parent"
 
-        if parent is not None and isinstance(parent.this, BasicBlock):
-            return CAssignment(name=name, value=expr)
-
-        return CVariable(name=name)
+        return CBinaryOp(op=node.op, left=childs.left, right=childs.right)

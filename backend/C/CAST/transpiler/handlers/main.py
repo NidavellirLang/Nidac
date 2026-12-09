@@ -59,8 +59,10 @@ class CTranspiler(ValueMixin, TerminatorMixin, InstructionMixin):
 
     @v_args(childs=True)
     def visit_BasicBlock(self, node, childs):
+        # Bare expressions (materialized loads, pure binary ops) have no
+        # statement form; their values surface through operand inlining.
         body = tuple(
-            ins for ins in childs.instructions if not isinstance(ins, CVariable)
+            ins for ins in childs.instructions if not isinstance(ins, CExpr)
         )
 
         if "terminator" in childs:

@@ -7,7 +7,8 @@ from ...nodes import *
 class TerminatorMixin:
     @v_args(childs=True)
     def visit_Return(self, node, childs):
-        return CReturn(value=childs.get("value"))
+        assert "value" in childs, "Return without value"
+        return CReturn(value=childs.value)
 
     @v_args(childs=True)
     def visit_Branch(self, node, childs):

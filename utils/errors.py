@@ -38,6 +38,8 @@ MAX_SNIPPET_LINES = 10
 
 class NidavellirError(Exception):
 
+    title = "Compile Error"
+
     def __init__(self, message, line=None, lines=None):
         self.message = message
 
@@ -146,7 +148,7 @@ class NidavellirError(Exception):
     def __str__(self):
 
         if not self.lines:
-            return f"{RED}{BOLD}Compile Error:{RESET} {self.message}"
+            return f"{RED}{BOLD}{self.title}:{RESET} {self.message}"
 
         result = []
 
@@ -158,7 +160,7 @@ class NidavellirError(Exception):
             label = f"Lines {', '.join(map(str, line_numbers))}"
 
         result.append(
-            f"\n{RED}{BOLD}Compile Error{RESET} {GRAY}({label}){RESET}"
+            f"\n{RED}{BOLD}{self.title}{RESET} {GRAY}({label}){RESET}"
         )
         result.extend(self._render_snippet(self.lines))
 
@@ -168,7 +170,7 @@ class NidavellirError(Exception):
 
 
 class NidavellirSyntaxError(NidavellirError):
-    pass
+    title = "Syntax Error"
 
 
 class NidavellirImportError(NidavellirError):

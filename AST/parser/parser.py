@@ -1,9 +1,10 @@
 from pathlib import Path
 from utils import SysArgs
+from utils.errors import NidavellirError
+from .syntax_error import to_syntax_error
 from .transformer import ASTTranslator
 
 from .lark_loader import LarkLoader
-
 
 class NidaIndenter(LarkLoader.Indenter):
     NL_type = "_NEWLINE"
@@ -36,7 +37,10 @@ class Parser:
         )
 
     def error(self, error):
-        raise error
+        if isinstance(error, NidavellirError):
+            raise error
+
+        raise to_syntax_error(error, self.source_code) from error
 
     def _wants_lark_tree(self):
         return SysArgs.dump_lexer_tree or SysArgs.stop_after == "lark-tree"
