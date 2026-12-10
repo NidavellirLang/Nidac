@@ -113,7 +113,7 @@ class TreeReprMixin:
             if value is None or self._tree_is_node(value):
                 continue
 
-            if isinstance(value, (list, tuple)):
+            if isinstance(value, (list, tuple, dict)):
                 if not value:
                     continue
 
@@ -152,6 +152,11 @@ class TreeReprMixin:
             if isinstance(value, (list, tuple)):
                 value = [item for item in value if item is not None]
 
+                if not value:
+                    continue
+
+                entries.append((field.name, value))
+            elif isinstance(value, dict):
                 if not value:
                     continue
 
@@ -217,6 +222,35 @@ class TreeReprMixin:
         return lines
 
     @classmethod
+    def _tree_render_dict(cls, items: dict, prefix: str) -> list[str]:
+        lines = []
+
+        for index, (key, item) in enumerate(items.items()):
+            last = index == len(items) - 1
+            connector = "└── " if last else "├── "
+            child_prefix = prefix + ("    " if last else "│   ")
+            head = (
+                f"{cls._tree_guides(prefix, connector)}"
+                f"{_paint(str(key), _BLUE)}: "
+            )
+
+            if cls._tree_is_node(item):
+                lines.append(head + item._tree_label())
+
+                item_id = id(item)
+                if item_id not in cls._tree_path:
+                    cls._tree_path.add(item_id)
+
+                    try:
+                        lines.extend(cls._tree_render_fields(item, child_prefix))
+                    finally:
+                        cls._tree_path.discard(item_id)
+            else:
+                lines.append(head + cls._tree_format_value(item))
+
+        return lines
+
+    @classmethod
     def _tree_render_fields(cls, node: "TreeReprMixin", prefix: str) -> list[str]:
         entries = cls._tree_child_fields(node)
         lines = []
@@ -227,7 +261,17 @@ class TreeReprMixin:
             child_prefix = prefix + ("    " if last else "│   ")
             is_ref = cls._tree_is_ref_field(name)
 
-            if isinstance(value, (list, tuple)):
+            if isinstance(value, dict):
+                lines.append(
+                    f"{cls._tree_guides(prefix, connector)}{_paint(name, _BLUE)}"
+                )
+
+                if is_ref and value:
+                    lines[-1] += f": {cls._tree_ref_line(name, value)}"
+                    continue
+
+                lines.extend(cls._tree_render_dict(value, child_prefix))
+            elif isinstance(value, (list, tuple)):
                 lines.append(
                     f"{cls._tree_guides(prefix, connector)}{_paint(name, _BLUE)}"
                 )

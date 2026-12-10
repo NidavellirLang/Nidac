@@ -141,7 +141,12 @@ class Nidac:
         if self.symbol_table is None:
             self.analyze()
 
-        TypeSystem(self.symbol_tree, self.ctx)
+        TypeSystem(
+            self.symbol_tree,
+            self.ctx,
+            optimization=SysArgs.optimize,
+            dump_source=SysArgs.dump_type_engine,
+        )
 
     # ------------------------------------------------------------------
     # Middleend

@@ -173,7 +173,17 @@ class SysArgsClass:
             "-sta",
             "--stop-after",
             type=str,
-            choices=["lark-tree", "ast", "semantic", "type-tree", "type-engine", "hir", "lir", "cast", "c"],
+            choices=[
+                "lark-tree",
+                "ast",
+                "semantic",
+                "type-tree",
+                "type-engine",
+                "hir",
+                "lir",
+                "cast",
+                "c",
+            ],
             default=None,
             help="Stop after the specified pipeline stage",
         )
@@ -226,6 +236,13 @@ class SysArgsClass:
             "--print-log-source",
             action="store_true",
             help="Print log source",
+        )
+
+        parser.add_argument(
+            "-O",
+            "--optimize",
+            action="store_true",
+            help="Enable type optimizations",
         )
 
         # Grammar Management

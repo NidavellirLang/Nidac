@@ -20,10 +20,11 @@ class SymbolRegistry:
 
     def _define(self, table, name, symbol, category):
         if name in table and not isinstance(table[name], UnavailableSymbol):
+            current = table[name]
             raise NidavellirSemanticError(
                 f"{category} '{name}' already exists in scope "
                 "and cannot be redefined",
-                symbol.ast_node.line,
+                lines=[current.ast_node.line, symbol.ast_node.line],
             )
 
         table[name] = symbol
@@ -118,13 +119,22 @@ class Scope:
 
 
 class SymbolTableManager:
-    __slots__ = ("global_scope", "current_scope")
+    __slots__ = ("global_scope", "current_scope", "prescopes")
 
     def __init__(self):
         self.global_scope = Scope()
         self.current_scope = self.global_scope
+        # Scopes opened by a pre-pass (e.g. function registration), keyed by
+        # node_id so the real traversal can re-enter the very same scope.
+        self.prescopes = {}
 
-    def enter_scope(self, scope_type=None):
+    def enter_scope(self, scope_type=None, node_id=None):
+        if node_id is not None and node_id in self.prescopes:
+            scope = self.prescopes.pop(node_id)
+            scope.parent = self.current_scope
+            self.current_scope = scope
+            return scope
+
         scope = Scope(
             parent=self.current_scope,
             scope_type=scope_type,
@@ -172,7 +182,7 @@ class SymbolTableManager:
         return symbol
 
     def define_func_name(self, name, symbol):
-        self.global_scope.define_func(name, symbol)
+        self.current_scope.define_func(name, symbol)
 
     def define_class(self, name, symbol_id, symbol):
         self.current_scope.define_class(name, symbol)

@@ -47,6 +47,11 @@ class FunctionRefType(CallableType):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
+class ClassRefType(CallableType):
+    args_type: list[Type] = dc_field(default_factory=list)
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
 class IntrinsicCallableType(CallableType):
     params: Any
     return_type: Any

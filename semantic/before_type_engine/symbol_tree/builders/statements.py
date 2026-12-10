@@ -1,4 +1,5 @@
 from AST.base import *
+from language.magics import MagicKind
 from utils.errors import *
 from .base import BaseBuilder
 from ...helpers import *
@@ -19,7 +20,7 @@ class StatementBuilder(BaseBuilder):
         return symbol
 
     def on_enter_scope(self, ast):
-        self.symbol_table.enter_scope()
+        self.symbol_table.enter_scope(node_id=self.get_id(ast))
 
     def on_exit_scope(self, ast):
         self.symbol_table.exit_scope()
@@ -83,3 +84,50 @@ class StatementBuilder(BaseBuilder):
     def visit_WhileAST(self, node, childs=None):
         symbol = self.create(WhileSymbol, node, **childs)
         return symbol
+
+    def _calculate_class_field(self, body):
+        methods = {}
+        fields = {}
+        magics = {}
+
+        for node in body:
+            kind = None
+
+            if isinstance(node, FunctionSymbol):
+                name = node.name.name
+                kind = MagicKind.find(name)
+
+                table = magics if kind is not None else methods
+                key = kind if kind is not None else name
+            elif isinstance(node, DeclareSymbol):
+                name = node.target.name
+                table = fields
+                key = name
+            else:
+                continue
+
+            if (
+                name in methods
+                or name in fields
+                or (kind is not None and kind in magics)
+            ):
+                raise NidavellirSemanticError(
+                    f"Member '{name}' is already defined in this class",
+                    node.ast_node.line,
+                )
+
+            table[key] = node
+
+        return methods, fields, magics
+
+    @v_args(childs=True)
+    def visit_ClassAST(self, node, childs=None):
+        methods, fields, magics = self._calculate_class_field(childs.body)
+        return self.create(
+            ClassSymbol,
+            node,
+            name=childs.name,
+            methods=methods,
+            fields=fields,
+            magics=magics,
+        )

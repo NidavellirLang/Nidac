@@ -291,6 +291,9 @@ class ExpressionResolver:
         query(QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=cond.node_id))
         return None
 
+    def ClassSymbol(self, query, symbol):
+        raise Exception(symbol)
+
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)
         if sym_type in self.IGNORED:

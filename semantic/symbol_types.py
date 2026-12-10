@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from language.magics import MagicKind
 from language.types import Type
 from utils import SysArgs
 import traceback
@@ -321,14 +322,14 @@ class BooleanSymbol(Symbol):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class ClassSymbol(Symbol):
-    __children__ = ("name", "init_fn", "params", "body")
+    __children__ = ("name", "body")
 
     name: IdentifierSymbol
-    init_fn: FunctionSymbol | None = None
-    params: list[Symbol] = dc_field(default_factory=list)
     body: list[Symbol] = dc_field(default_factory=list)
+
     fields: dict[str, Symbol] = dc_field(default_factory=dict)
     methods: dict[str, Symbol] = dc_field(default_factory=dict)
+    magics: dict[MagicKind, FunctionSymbol] = dc_field(default_factory=dict)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
