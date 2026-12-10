@@ -1,4 +1,4 @@
-from HIR.irs import IdentifierIR, VariableIR
+from HIR.irs import FieldAccessIR, IdentifierIR, VariableIR
 from utils.errors import NidavellirError, NidavellirNameError
 
 from ..lirs import Alloca, Function, Store
@@ -28,7 +28,7 @@ class Statements:
             blocks=blocks,
             entry_block=entry_block,
             type=node.type,
-            id=self.lowerer.function_ids[node.name],
+            id=self.lowerer.function_ids[id(node)],
         )
 
         if node.is_main_func:
@@ -54,28 +54,32 @@ class Statements:
 
     def visit_DeclareIR(self, node):
         alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
-        value = self.lowerer.lower_expr(node.value) if node.value is not None else None
+        value = self.lowerer.lower_expr(node.value)
 
         self.block_manager.add_instruction(alloca)
         value = materialize(self.block_manager, self.id_alloc, value)
         self.block_manager.add_instruction(Store(pointer=alloca, value=value))
+
+        self.scope_manager.add(node.target.name, alloca)
+
+    def visit_DeclareOnlyIR(self, node):
+        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
+
+        self.block_manager.add_instruction(alloca)
         self.scope_manager.add(node.target.name, alloca)
 
     def visit_AssignIR(self, node):
+        if isinstance(node.target, FieldAccessIR):
+            return self.lowerer.classes.visit_AssignFieldAccess(node)
+
         value = self.lowerer.lower_expr(node.value)
 
-        if isinstance(node.target, IdentifierIR):
-            name = node.target.name
-        elif isinstance(node.target, VariableIR):
-            name = node.target.name
-            if isinstance(name, IdentifierIR):
-                name = name.name
-        elif isinstance(node.target, str):
-            name = node.target
-        else:
+        if not isinstance(node.target, VariableIR):
             raise NotImplementedError(
                 f"Unsupported assign target: {type(node.target).__name__}"
             )
+
+        name = node.target.name
 
         try:
             pointer = self.scope_manager.get(name)
@@ -88,10 +92,8 @@ class Statements:
         self.block_manager.add_instruction(store)
 
     def visit_ReturnIR(self, node):
-        value = self.lowerer.lower_expr(node.value) if node.value is not None else None
-
-        if value is not None:
-            value = materialize(self.block_manager, self.id_alloc, value)
+        value = self.lowerer.lower_expr(node.value)
+        value = materialize(self.block_manager, self.id_alloc, value)
 
         self.block_manager.rreturn(value)
 

@@ -287,6 +287,27 @@ class Rewriter:
             setattr(node, spec.name, rewritten)
             return
 
+        if isinstance(value, dict):
+            rewritten = {}
+
+            for key, item in value.items():
+                if not is_node(item):
+                    rewritten[key] = item
+                    continue
+
+                result = self._walk(item, self.max_revisits)
+
+                if result is None or isinstance(result, _Directive):
+                    raise RewriteContractError(
+                        f"{type(self).__name__} produced {type(result).__name__} "
+                        f"in dict {type(node).__name__}.{spec.name}[{key!r}]"
+                    )
+
+                rewritten[key] = result
+
+            setattr(node, spec.name, rewritten)
+            return
+
         if value is None:
             if not spec.optional:
                 raise RewriteContractError(

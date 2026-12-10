@@ -1,5 +1,6 @@
 from HIR.irs import *
 from language.binaryops import BinaryOp
+from language.types import BoundFunctionRefType
 from utils.errors import NidavellirInternalError, NidavellirNameError
 
 from ..lirs import *
@@ -34,12 +35,7 @@ class Expressions:
         return Constant(value=None, type=node.type, id=self.id_alloc.alloc())
 
     def visit_FunctionRefIR(self, node):
-        func_id = self.lowerer.function_ids.get(node.name)
-
-        if func_id is None:
-            func_id = self.id_alloc.alloc()
-
-        return self._make_function_ref(node, func_id, node.type)
+        return self._make_function_ref(node, self._function_id(node.name), node.type)
 
     def visit_ParameterIR(self, node):
         arg = Argument(name=node.name, type=node.type, id=self.id_alloc.alloc())
@@ -54,12 +50,6 @@ class Expressions:
     def visit_VariableIR(self, node):
         name = node.name
 
-        if isinstance(name, IdentifierIR):
-            name = name.name
-
-        if not isinstance(name, str):
-            raise NotImplementedError(type(name))
-
         try:
             target = self.scope_manager.get(name)
         except KeyError:
@@ -72,6 +62,10 @@ class Expressions:
 
     def visit_CallIR(self, node):
         target = self.lowerer.lower_expr(node.target)
+
+        if isinstance(getattr(target, "type", None), BoundFunctionRefType):
+            return self.lowerer.classes.lower_bound_call(target, node.args, node.type)
+
         args = [self.lowerer.lower_expr(arg) for arg in node.args]
         function = self._function_ref(node, target)
         args = [materialize(self.block_manager, self.id_alloc, arg) for arg in args]
@@ -129,10 +123,15 @@ class Expressions:
             return target.id
 
         if isinstance(target, FunctionIR):
-            return self.lowerer.function_ids[target.name]
+            return self.lowerer.function_ids[id(target)]
 
         if isinstance(target, str):
-            return self.lowerer.function_ids[target]
+            try:
+                resolved = self.scope_manager.get(target)
+            except KeyError:
+                raise NidavellirNameError(f"Variable '{target}' not found") from None
+
+            return self._function_id(resolved)
 
         raise NotImplementedError(type(target))
 

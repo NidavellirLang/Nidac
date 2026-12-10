@@ -11,6 +11,14 @@ from ...nodes import *
 class InstructionMixin:
     intrinsics = IntrinsicTransformer()
 
+    def _declare_assign(self, name, type_, value):
+        return CGroup(
+            body=(
+                CVariableDecl(name=name, type=type_),
+                CAssignment(name=name, value=value),
+            )
+        )
+
     @v_args(parent=True)
     def visit_Alloca(self, node, parent):
         name = variable_id_to_name(node.id)
@@ -50,18 +58,24 @@ class InstructionMixin:
             if isinstance(call, CGroup):
                 return call
 
+            if node.id is not None and not isinstance(node.type, NoneType):
+                return self._declare_assign(name, node.type, call)
+
             return CExprStmt(expr=call)
 
         return CVariable(name=name)
 
     @v_args(parent=True, childs=True)
     def visit_Call(self, node, childs, parent):
-        assert isinstance(childs.function, (CIdentifier, CVariable))
+        assert isinstance(childs.function, (CIdentifier, CVariable, CFieldAccess))
 
         call = CCall(callee=childs.function, args=tuple(childs.args))
         name = variable_id_to_name(node.id)
 
         if parent is not None and isinstance(parent.this, BasicBlock):
+            if node.id is not None and not isinstance(node.type, NoneType):
+                return self._declare_assign(name, node.type, call)
+
             return CExprStmt(expr=call)
 
         return CVariable(name=name)
@@ -71,3 +85,13 @@ class InstructionMixin:
         assert parent is not None, "bare binary expression has no parent"
 
         return CBinaryOp(op=node.op, left=childs.left, right=childs.right)
+
+    @v_args(parent=True)
+    def visit_HeapAlloc(self, node, parent):
+        alloc = CHeapAlloc(alloc_type=node.alloc_type, zeroed=node.zeroed)
+        name = variable_id_to_name(node.id)
+
+        if parent is not None and isinstance(parent.this, BasicBlock):
+            return self._declare_assign(name, node.type, alloc)
+
+        return CVariable(name=name)

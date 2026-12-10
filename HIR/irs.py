@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field as dc_field
+from language.magics import MagicKind
 from language.types import *
 from typing import Any, ClassVar
 
@@ -93,6 +94,13 @@ class DeclareIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
+class DeclareOnlyIR(StmtIR):
+    __children__ = ("target",)
+
+    target: IdentifierIR
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
 class AssignIR(StmtIR):
     __children__ = ("value", "target")
 
@@ -125,11 +133,13 @@ class ReturnIR(StmtIR):
 @dataclass(slots=True, kw_only=True, repr=False)
 class ClassIR(StmtIR):
     __scope__ = True
-    __children__ = ("body", "fields")
+    __children__ = ("methods", "magics", "fields")
 
     name: str
-    body: list[StmtIR] = dc_field(default_factory=list)
-    fields: list[tuple] = dc_field(default_factory=list)
+    # body: list[StmtIR] = dc_field(default_factory=list)
+    fields: list[DeclareIR | DeclareOnlyIR] = dc_field(default_factory=list)
+    methods: list[FunctionIR] = dc_field(default_factory=list)
+    magics: dict[MagicKind, FunctionIR] = dc_field(default_factory=dict)
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
@@ -334,7 +344,7 @@ class FieldAccessIR(ExprIR):
     __children__ = ("target",)
 
     target: ExprIR
-    field: str
+    access: str
 
 
 @dataclass(slots=True, kw_only=True, repr=False)

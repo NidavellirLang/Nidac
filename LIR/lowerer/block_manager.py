@@ -1,4 +1,4 @@
-from utils import RawIdAlloc
+from language.types import NoneType
 
 from ..lirs import *
 
@@ -16,9 +16,9 @@ class _Frame:
 
 
 class BlockManager:
-    def __init__(self):
+    def __init__(self, id_alloc):
         self._frames: list[_Frame] = []
-        self.id_alloc = RawIdAlloc()
+        self.id_alloc = id_alloc
 
     def create_block(self) -> BasicBlock:
         block = BasicBlock(id=self.id_alloc.alloc())
@@ -41,7 +41,9 @@ class BlockManager:
             raise RuntimeError("Unclosed loop at function end")
 
         if frame.current_block is not None:
-            self.rreturn(None)
+            self.rreturn(
+                Constant(value=None, type=NoneType(), id=self.id_alloc.alloc())
+            )
 
         self._frames.pop()
 

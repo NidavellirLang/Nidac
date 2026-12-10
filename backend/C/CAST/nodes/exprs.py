@@ -54,3 +54,20 @@ class CBinaryOp(CExpr):
     left: CExpr
     right: CExpr
     op: BinaryOp
+
+
+@dataclass(**DATACLASS_ARGS)
+class CFieldAccess(CExpr):
+    target: CExpr
+    access: int
+
+
+@dataclass(**DATACLASS_ARGS)
+class CInstance(CExpr):
+    fields: dict[int, CExpr] = dc_field(default_factory=dict)
+
+
+@dataclass(**DATACLASS_ARGS)
+class CHeapAlloc(CExpr):
+    alloc_type: Type
+    zeroed: bool = True

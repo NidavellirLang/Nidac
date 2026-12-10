@@ -67,12 +67,17 @@ class FieldEnabledType(Type):
     methods: dict[str, FunctionRefType] = dc_field(default_factory=dict)
     magics: dict[MagicKind, FunctionRefType] = dc_field(default_factory=dict)
 
+    def field_id(self, name):
+        return {field: index for index, field in enumerate(self.fields)}[name]
+
 
 @dataclass(repr=False, slots=True, kw_only=True)
 class ClassRefType(FieldEnabledType, CallableType):
     """The class definition itself: constructor signature plus the
     member tables (fields/methods/magics) its instances expose.
     """
+
+    _tree_skip_fields = ("fields", "methods", "magics")
 
     class_id: int
     debug_name: str = ""

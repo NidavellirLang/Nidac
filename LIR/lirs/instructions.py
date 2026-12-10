@@ -24,6 +24,19 @@ class Alloca(Instruction):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class HeapAlloc(Instruction):
+    alloc_type: Type
+    zeroed: bool = True
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class HeapFree(Instruction):
+    __children__: ClassVar[tuple] = ("pointer",)
+
+    pointer: Value
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class Load(Instruction):
     __children__: ClassVar[tuple] = ("pointer",)
 

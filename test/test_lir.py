@@ -329,7 +329,13 @@ def test_function_pointer_parameter():
         is_main=True,
     )
 
-    module = verify(lower(apply, main))
+    add = function(
+        "add",
+        [param("a"), param("b")],
+        [ReturnIR(value=var("a"), type=INT)],
+    )
+
+    module = verify(lower(add, apply, main))
     apply_calls = calls(module, "apply")
 
     assert len(apply_calls) == 1
@@ -354,7 +360,8 @@ def test_void_call():
     assert len(reset_calls) == 1
     assert reset_calls[0].function.func_id == function_id(module, "reset")
     assert reset_calls[0].args == []
-    assert module.functions[0].blocks[0].terminator.value is None
+    fallthrough = module.functions[0].blocks[0].terminator.value
+    assert isinstance(fallthrough, Constant) and fallthrough.value is None
 
 
 def test_intrinsic_call():

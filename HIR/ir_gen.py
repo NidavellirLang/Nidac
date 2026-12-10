@@ -77,21 +77,6 @@ class IRGen:
     def _gen_call_args(self, args: list[AST]) -> list[ExprIR]:
         return [self.gen_expr(arg) for arg in args]
 
-    def _create_class_fields(self, lk):
-        fields = []
-        for key, val in lk.fields.items():
-            default_ast = getattr(val.ast_node, "value", None)
-
-            decl = FieldDeclIR(
-                name=val.name,
-                default=self.gen_expr(default_ast) if default_ast is not None else None,
-                type=val.type,
-                node_id=self.get_id(val),
-            )
-            fields.append(decl)
-
-        return fields
-
     def _get_name_from_IdentifierAST(self, ast):
         lk = self.get_lk(ast)
         return lk.name
@@ -123,8 +108,6 @@ class IRGen:
     def gen_AssignAST(self, ast):
         lk = self.get_lk(ast)
 
-        declared = lk.declared if hasattr(lk, "declared") else None
-
         target = self.gen_expr(ast.target)
 
         value = (
@@ -133,9 +116,16 @@ class IRGen:
             else NoneIR(air=True, node_id=self.get_id(ast))
         )
 
-        if declared:
+        if isinstance(lk, DeclareSymbol):
+            return DeclareIR(
+                target=target,
+                type=lk.type,
+                value=value,
+                node_id=self.get_id(ast),
+            )
+        elif isinstance(lk, AssignSymbol):
             if isinstance(target, IdentifierIR):
-                target = VariableIR(name=target)
+                target = VariableIR(name=target.name)
 
             return AssignIR(
                 target=target,
@@ -144,9 +134,14 @@ class IRGen:
                 node_id=self.get_id(ast),
             )
 
-        return DeclareIR(
+        assert 0
+
+    def gen_StorageDeclarationAST(self, ast):
+        lk = self.get_lk(ast)
+        target = self.gen_expr(ast.target)
+
+        return DeclareOnlyIR(
             target=target,
-            value=value,
             type=lk.type,
             node_id=self.get_id(ast),
         )
@@ -182,7 +177,11 @@ class IRGen:
         )
 
     def gen_ReturnAST(self, ast):
-        value = self.gen_expr(ast.value) if ast.value is not None else NoneIR(air=True)
+        value = (
+            self.gen_expr(ast.value)
+            if ast.value is not None
+            else NoneIR(air=True, node_id=self.get_id(ast))
+        )
         return ReturnIR(value=value, node_id=self.get_id(ast))
 
     def gen_BlockAST(self, ast):
@@ -222,19 +221,22 @@ class IRGen:
         name = ast.name
         lk = self.get_lk(ast)
 
-        fields = self._create_class_fields(lk)
-        field_ids = {field.node_id for field in fields}
+        fields = lk.fields
+        methods = lk.methods
 
-        body = [
-            self.gen_stmt(stmt)
-            for stmt in ast.body
-            if self.get_id(stmt) not in field_ids
-        ]
+        fields_ir = [self.gen_stmt(field.ast_node) for field in fields.values()]
+
+        methods_ir = [self.gen_stmt(method.ast_node) for method in methods.values()]
+        magics_ir = {
+            kind: self.gen_stmt(method.ast_node)
+            for kind, method in lk.magics.items()
+        }
 
         return ClassIR(
             name=name,
-            body=body,
-            fields=fields,
+            fields=fields_ir,
+            methods=methods_ir,
+            magics=magics_ir,
             node_id=self.get_id(ast),
         )
 
@@ -253,14 +255,6 @@ class IRGen:
     # ---------------------
     # ---- Expression -----
     # ---------------------
-
-    # def gen_SelfAST(self, ast):
-    #     lk = self.get_lk(ast)
-    #     return VariableIR(
-    #         name="self",
-    #         type=ClassType(lk.class_name),
-    #         node_id=self.get_id(ast),
-    #     )
 
     def gen_BinaryOpAST(self, ast):
         left = self.gen_expr(ast.left)
@@ -287,7 +281,7 @@ class IRGen:
         type = lk.type
 
         return VariableIR(
-            name=IdentifierIR(name=name), type=type, node_id=self.get_id(ast)
+            name=name, type=type, node_id=self.get_id(ast)
         )
 
     def gen_IntrinsicCallAST(self, ast):
@@ -351,19 +345,16 @@ class IRGen:
     def gen_FieldAccessAST(self, ast):
         lk = self.get_lk(ast)
         target_ir = self.gen(ast.target)
-        field = ast.field
+        access = ast.access
 
-        idn_name = self._get_name_from_IdentifierAST(field)
+        idn_name = self._get_name_from_IdentifierAST(access)
 
-        field_ir = FieldAccessIR(
+        return FieldAccessIR(
             target=target_ir,
-            field=idn_name,
+            access=idn_name,
             type=lk.type,
             node_id=self.get_id(ast),
         )
-
-        # raise Exception(idn_lk)
-        return field_ir
 
     def gen_IndexAccessAST(self, ast):
         target = self.gen_expr(ast.target)

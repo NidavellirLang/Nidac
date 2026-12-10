@@ -93,6 +93,11 @@ class Parent:
     parent: "Parent | None"
 
 
+class _DictResults(dict):
+    """Marks child results that came from a dict-valued field, so they are
+    not confused with a single child's plain result mapping."""
+
+
 class ChildResults(Mapping):
     __slots__ = ("_data",)
 
@@ -212,6 +217,12 @@ def iter_children(node):
 
         if isinstance(value, list):
             yield name, [item for item in value if is_node(item)]
+            continue
+
+        if isinstance(value, dict):
+            yield name, {
+                key: item for key, item in value.items() if is_node(item)
+            }
             continue
 
         if is_node(value):
@@ -413,6 +424,14 @@ class Traversal:
                     for item in child
                     if item is not None
                 ]
+            elif isinstance(child, dict):
+                result = _DictResults(
+                    {
+                        key: self.visit(item, parent, True, required_namespaces)
+                        for key, item in child.items()
+                        if item is not None
+                    }
+                )
             else:
                 result = self.visit(child, parent, True, required_namespaces)
 
@@ -435,6 +454,23 @@ class Traversal:
             visitor_info = f" by visitor {visitor_name}"
 
         for child_name, child_response in children_response.items():
+            if isinstance(child_response, _DictResults):
+                response = {}
+
+                for key, item in child_response.items():
+                    value = item.get(namespace)
+
+                    if value is None:
+                        raise NidavellirInternalError(
+                            f"Visitor {namespace!r}{visitor_info} did not produce a result "
+                            f"for child '{child_name}'{node_info}"
+                        )
+
+                    response[key] = value
+
+                final[child_name] = response
+                continue
+
             if isinstance(child_response, list):
                 response = []
 

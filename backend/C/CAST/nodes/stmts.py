@@ -8,6 +8,13 @@ class CExprStmt(CStmt):
 
 
 @dataclass(**DATACLASS_ARGS)
+class CFieldAssign(CStmt):
+    target: CExpr
+    access: int
+    value: CExpr
+
+
+@dataclass(**DATACLASS_ARGS)
 class CAssignment(CStmt):
     name: str
     value: CExpr
