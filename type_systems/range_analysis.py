@@ -1,16 +1,6 @@
 from language import BinaryOp, UnaryOp
-from language.types import FunctionRefType, IntType
-from semantic.symbol_types import (
-    AssignSymbol,
-    BinaryOpSymbol,
-    CallSymbol,
-    DeclareSymbol,
-    FunctionSymbol,
-    NumberSymbol,
-    ReturnSymbol,
-    UnaryOpSymbol,
-    VariableSymbol,
-)
+from language.types import ClassType, FunctionRefType, IntType
+from semantic.symbol_types import *
 from utils.traversal import iter_children
 
 # An interval ``(lo, hi)`` bounds a value; ``None`` is top (unbounded).
@@ -59,6 +49,7 @@ class RangeAnalyzer:
         self.roots = roots
         self.ranges = {}
         self.symbols = []
+        self.by_id = {}
         self.calls = {}
         self.returns = {}
         self.params = {}
@@ -82,6 +73,9 @@ class RangeAnalyzer:
             seen.add(id(sym))
             self.symbols.append(sym)
 
+            if sym.node_id is not None:
+                self.by_id[sym.node_id] = sym
+
             if isinstance(sym, FunctionSymbol):
                 fn = sym
                 for index, arg in enumerate(sym.args):
@@ -96,10 +90,6 @@ class RangeAnalyzer:
                 if fn is not None:
                     self.returns.setdefault(fn.node_id, []).append(sym)
 
-            elif isinstance(sym, AssignSymbol):
-                if sym.value is not None:
-                    self.assigns.setdefault(sym.declared.node_id, []).append(sym.value)
-
             for _field, child in iter_children(sym):
                 items = child if isinstance(child, list) else [child]
                 for item in items:
@@ -107,6 +97,34 @@ class RangeAnalyzer:
 
         for root in self.roots:
             walk(root)
+
+        for sym in self.symbols:
+            if isinstance(sym, AssignSymbol) and sym.value is not None:
+                decl = self._assigned_decl(sym)
+
+                if decl is not None:
+                    self.assigns.setdefault(decl.node_id, []).append(sym.value)
+
+    def _assigned_decl(self, sym):
+        if sym.declared is not None:
+            return sym.declared
+
+        target = sym.target
+
+        if not isinstance(target, FieldAccessSymbol):
+            return None
+
+        receiver_type = target.target.type
+
+        if not isinstance(receiver_type, ClassType):
+            return None
+
+        cls = self.by_id.get(receiver_type.ref.class_id)
+
+        if not isinstance(cls, ClassSymbol):
+            return None
+
+        return cls.fields.get(target.access.name)
 
     def _resolve_function(self, call):
         lk = call.lookup
@@ -318,11 +336,34 @@ class RangeAnalyzer:
         if sized is None:
             return current
 
-        bits, signed = sized
-        return IntType(bits=bits, signed=signed, ptr=current.ptr,
-                       is_user_defined=current.is_user_defined)
+        # Resize in place: the same instance is shared with class snapshots
+        # and other symbols bound to it during solving.
+        current.bits, current.signed = sized
+        return current
 
     def _apply(self):
+        by_instance = {}
+
+        for sym in self.symbols:
+            if isinstance(sym.type, IntType):
+                by_instance.setdefault(id(sym.type), []).append(sym)
+
+        for sharers in by_instance.values():
+            if sharers[0].type.bits != -1:
+                continue
+
+            interval = TOP
+            started = False
+
+            for sym in sharers:
+                value = self.ranges.get(sym.node_id, TOP)
+                interval = value if not started else _union(interval, value)
+                started = True
+
+                if interval is TOP:
+                    break
+
+            self._sized(sharers[0].type, interval)
         for sym in self.symbols:
             if isinstance(sym, FunctionSymbol) and isinstance(
                 sym.type, FunctionRefType
@@ -332,9 +373,7 @@ class RangeAnalyzer:
                         sym.type.return_type, self.ranges.get(sym.node_id, TOP)
                     ),
                     args_type=[
-                        self._sized(
-                            arg_type, self.ranges.get(arg.node_id, TOP)
-                        )
+                        self._sized(arg_type, self.ranges.get(arg.node_id, TOP))
                         for arg, arg_type in zip(sym.args, sym.type.args_type)
                     ],
                     is_user_defined=sym.type.is_user_defined,

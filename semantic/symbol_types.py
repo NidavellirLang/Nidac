@@ -336,8 +336,8 @@ class ClassSymbol(Symbol):
 class FieldAccessSymbol(Symbol):
     __children__ = ("target", Child("field", optional=True))
 
-    target: Symbol
-    field: FieldAccessSymbol | None = None
+    target: FieldAccessSymbol | VariableSymbol
+    access: IdentifierSymbol
 
 
 @dataclass(slots=True, repr=False, kw_only=True)

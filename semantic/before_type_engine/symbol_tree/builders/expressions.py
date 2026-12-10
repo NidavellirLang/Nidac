@@ -175,3 +175,7 @@ class ExpressionBuilder(BaseBuilder):
             )
         else:
             raise Exception(node)
+
+    @v_args(childs=True)
+    def visit_FieldAccessAST(self, node, childs):
+        return self.create(FieldAccessSymbol, node, **childs)

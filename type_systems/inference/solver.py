@@ -1,3 +1,4 @@
+from language.magics import MagicKind
 from language.types import *
 from language import BinaryOp, UnaryOp
 from utils.errors import *
@@ -26,6 +27,11 @@ class ConstraintSolver:
     def add_operator(self, op, left, right, result, line=None):
         self.constraints.append(
             OperatorConstraint(op=op, left=left, right=right, result=result, line=line)
+        )
+
+    def add_member_access(self, target, name, result, line=None):
+        self.constraints.append(
+            MemberAccessConstraint(target=target, name=name, result=result, line=line)
         )
 
     def add_unary(self, op, operand, result, line=None):
@@ -69,6 +75,56 @@ class ConstraintSolver:
             f"{left} and {right}",
             line=line,
         )
+
+    def _member_type(self, target, name):
+        ref = target.ref
+
+        if name in ref.fields:
+            return ref.fields[name]
+
+        sig = ref.methods.get(name)
+
+        if sig is None:
+            kind = MagicKind.find(name)
+            sig = ref.magics.get(kind) if kind is not None else None
+
+        # Snapshot signatures already carry the receiver in self_type and
+        # exclude it from args_type; bound access returns them as-is.
+        return sig
+
+    def _apply_member_access(self, constraint, target):
+        locations = [
+            loc
+            for loc in (getattr(constraint.target, "line", None), constraint.line)
+            if loc is not None
+        ]
+
+        if not isinstance(target, ClassType):
+            raise NidavellirTypeError(
+                f"Cannot access field '{constraint.name}' on {target}",
+                lines=locations,
+            )
+
+        member = self._member_type(target, constraint.name)
+
+        if member is None:
+            raise NidavellirTypeError(
+                f"Class '{target.ref.debug_name or '?'}' has no member '{constraint.name}'",
+                lines=locations,
+            )
+
+        self.unify(constraint.result, member, line=constraint.line)
+
+    def resolve_member_access(self, target, name, result, line=None):
+        target = self.resolve(target)
+
+        if isinstance(target, TypeVar):
+            return
+
+        constraint = MemberAccessConstraint(
+            target=target, name=name, result=result, line=line
+        )
+        self._apply_member_access(constraint, target)
 
     def resolve(self, typ):
         if not isinstance(typ, TypeVar):
@@ -148,6 +204,12 @@ class ConstraintSolver:
             for left_arg, right_arg in zip(left.args_type, right.args_type):
                 self.unify(left_arg, right_arg, line=line)
 
+            left_self = getattr(left, "self_type", None)
+            right_self = getattr(right, "self_type", None)
+
+            if left_self is not None and right_self is not None:
+                self.unify(left_self, right_self, line=line)
+
             return
 
         if type(left) is not type(right):
@@ -185,6 +247,15 @@ class ConstraintSolver:
                         constraint.result, result, line=getattr(constraint, "line", None)
                     )
 
+                elif isinstance(constraint, MemberAccessConstraint):
+                    target = self.resolve(constraint.target)
+
+                    if isinstance(target, TypeVar):
+                        pending.append(constraint)
+                        continue
+
+                    self._apply_member_access(constraint, target)
+
                 elif isinstance(constraint, UnaryOperatorConstraint):
                     pending.append(constraint)
 
@@ -196,7 +267,26 @@ class ConstraintSolver:
     def _resolve(self, typ):
         return self.resolve(typ)
 
-    def finalize(self, typ):
+    def _finalize_ref(self, ref, memo):
+        if id(ref) in memo:
+            return memo[id(ref)]
+
+        out = ClassRefType(
+            class_id=ref.class_id,
+            debug_name=ref.debug_name,
+            is_user_defined=ref.is_user_defined,
+            ptr=ref.ptr,
+        )
+        memo[id(ref)] = out
+
+        out.args_type = [self.finalize(a, memo) for a in ref.args_type]
+        out.fields = {k: self.finalize(v, memo) for k, v in ref.fields.items()}
+        out.methods = {k: self.finalize(v, memo) for k, v in ref.methods.items()}
+        out.magics = {k: self.finalize(v, memo) for k, v in ref.magics.items()}
+
+        return out
+
+    def finalize(self, typ, _memo=None):
         typ = self.resolve(typ)
 
         # Unconstrained after the fixpoint: fall back instead of leaking
@@ -204,12 +294,39 @@ class ConstraintSolver:
         if isinstance(typ, TypeVar):
             return NoneType()
 
-        if isinstance(typ, FunctionRefType):
-            return FunctionRefType(
-                return_type=self.finalize(typ.return_type),
-                args_type=[self.finalize(a) for a in typ.args_type],
+        if _memo is None:
+            _memo = {}
+
+        if id(typ) in _memo:
+            return _memo[id(typ)]
+
+        if isinstance(typ, ClassType):
+            out = ClassType(
+                ref=self._finalize_ref(typ.ref, _memo),
                 is_user_defined=typ.is_user_defined,
                 ptr=typ.ptr,
             )
+            _memo[id(typ)] = out
+
+            return out
+
+        if isinstance(typ, ClassRefType):
+            return self._finalize_ref(typ, _memo)
+
+        if isinstance(typ, FunctionRefType):
+            out = type(typ)(
+                return_type=NoneType(),
+                is_user_defined=typ.is_user_defined,
+                ptr=typ.ptr,
+            )
+            _memo[id(typ)] = out
+
+            out.return_type = self.finalize(typ.return_type, _memo)
+            out.args_type = [self.finalize(a, _memo) for a in typ.args_type]
+
+            if isinstance(typ, BoundFunctionRefType) and typ.self_type is not None:
+                out.self_type = self.finalize(typ.self_type, _memo)
+
+            return out
 
         return typ

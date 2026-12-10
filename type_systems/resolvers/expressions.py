@@ -1,5 +1,6 @@
 from utils.errors import *
 from ..query import QueryResult, QueryKind, QueryKey, TypeVar, QueryCycleError
+from language.magics import MagicKind
 from language.types import *
 from language.binaryops import BinaryOp
 from semantic.symbol_types import *
@@ -56,40 +57,32 @@ class ExpressionResolver:
         return declared
 
     def AssignSymbol(self, query, symbol):
-        declared = symbol.declared
-        assert declared is not None
-
-        declared_result = query(
-            QueryKey(
-                kind=QueryKind.TYPE_OF_EXPRESSION,
-                target_id=declared.node_id,
-            )
-        )
-
-        if not declared_result.ok:
-            raise declared_result.error
-
-        # Prefer the declared symbol's own type (TypeVar for inferred decls):
-        # it carries the declaration line, unlike the value type DeclareSymbol
-        # returns.
-        declared_type = (
-            declared.type if declared.type is not None else declared_result.type
-        )
-
-        if symbol.value is not None:
-            value_result = query(
+        if symbol.declared is not None:
+            declared = symbol.declared
+            declared_result = query(
                 QueryKey(
                     kind=QueryKind.TYPE_OF_EXPRESSION,
-                    target_id=symbol.value.node_id,
+                    target_id=declared.node_id,
                 )
             )
 
-            if not value_result.ok:
-                raise value_result.error
+            if not declared_result.ok:
+                raise declared_result.error
 
+            # Prefer the declared symbol's own type (TypeVar for inferred
+            # decls): it carries the declaration line, unlike the value
+            # type DeclareSymbol returns.
+            declared_type = (
+                declared.type if declared.type is not None else declared_result.type
+            )
+        else:
+            declared_type = self._query_type(query, symbol.target.node_id)
+
+        if symbol.value is not None:
+            value_type = self._query_type(query, symbol.value.node_id)
             query.add_equality(
                 declared_type,
-                value_result.type,
+                value_type,
                 line=symbol.ast_node.line,
             )
 
@@ -104,7 +97,7 @@ class ExpressionResolver:
             line=symbol.ast_node.line,
         )
 
-        return declared_result
+        return QueryResult(type=declared_type)
 
     _ARITH_OPS = (BinaryOp.ADD, BinaryOp.SUB, BinaryOp.MUL, BinaryOp.DIV, BinaryOp.MOD)
     _LOGIC_OPS = (BinaryOp.AND, BinaryOp.OR)
@@ -193,76 +186,99 @@ class ExpressionResolver:
             QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=symbol.lookup.node_id)
         )
 
-    def _callee_type(self, query, symbol, target):
-        result = query(
-            QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=target.node_id)
-        )
+    def _query_type(self, query, node_id):
+        result = query(QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=node_id))
 
         if not result.ok:
             raise result.error
 
-        callee = result.type
+        return result.type
+
+    def _fresh_callee(self, query, symbol):
+        line = symbol.ast_node.line
+
+        return FunctionRefType(
+            return_type=query.create_type_var(
+                name=f"call_ret_{symbol.node_id}", line=line
+            ),
+            args_type=[
+                query.create_type_var(
+                    name=f"call_arg_{symbol.node_id}_{index}", line=line
+                )
+                for index in range(len(symbol.arguments))
+            ],
+        )
+
+    def _callee_signature(self, query, symbol, target):
+        callee = self._query_type(query, target.node_id)
 
         if isinstance(callee, TypeVar):
             # Unknown yet (e.g. an unannotated parameter): bind it to a
             # fresh function type shaped by this call site and let the
             # solver check it against the binding constraints.
-            callee = FunctionRefType(
-                return_type=query.create_type_var(
-                    name=f"call_ret_{symbol.node_id}", line=symbol.ast_node.line
-                ),
-                args_type=[
-                    query.create_type_var(
-                        name=f"call_arg_{symbol.node_id}_{index}",
-                        line=symbol.ast_node.line,
-                    )
-                    for index in range(len(symbol.arguments))
-                ],
-            )
-            query.add_equality(result.type, callee, line=symbol.ast_node.line)
+            fresh = self._fresh_callee(query, symbol)
+            query.add_equality(callee, fresh, line=symbol.ast_node.line)
+            callee = fresh
 
-        if not isinstance(callee, FunctionRefType):
+        if isinstance(callee, FunctionRefType):
+            return callee.args_type, callee.return_type
+
+        if isinstance(callee, ClassRefType):
+            return callee.args_type, ClassType(ref=callee)
+
+        raise NidavellirTypeError(
+            f"Cannot call non-callable type {callee}",
+            line=symbol.ast_node.line,
+        )
+
+    def _check_call_arity(self, symbol, name, args_type):
+        if len(symbol.arguments) != len(args_type):
             raise NidavellirTypeError(
-                f"Cannot call non-callable type {callee}",
-                line=symbol.ast_node.line,
-            )
-
-        return callee
-
-    def _check_call_arity(self, symbol, target, callee):
-        if len(symbol.arguments) != len(callee.args_type):
-            raise NidavellirTypeError(
-                f"Function '{target.name}' expects {len(callee.args_type)} "
+                f"Function '{name}' expects {len(args_type)} "
                 f"arguments, got {len(symbol.arguments)}",
                 line=symbol.ast_node.line,
             )
 
-    def _bind_call_arguments(self, query, symbol, callee):
-        for arg, param in zip(symbol.arguments, callee.args_type):
-            arg_result = query(
-                QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=arg.node_id)
-            )
-
-            if not arg_result.ok:
-                raise arg_result.error
-
-            query.add_equality(arg_result.type, param, line=symbol.ast_node.line)
+    def _bind_call_arguments(self, query, symbol, args_type):
+        for arg, param in zip(symbol.arguments, args_type):
+            arg_type = self._query_type(query, arg.node_id)
+            query.add_equality(arg_type, param, line=symbol.ast_node.line)
 
     def CallSymbol(self, query, symbol):
         target = symbol.target
 
-        if not isinstance(target, VariableSymbol):
+        if not isinstance(target, (VariableSymbol, FieldAccessSymbol)):
             raise NidavellirNotImplementedError()
 
-        callee = self._callee_type(query, symbol, target)
-        self._check_call_arity(symbol, target, callee)
-        self._bind_call_arguments(query, symbol, callee)
+        name = (
+            target.name
+            if isinstance(target, VariableSymbol)
+            else target.access.name
+        )
+
+        args_type, return_type = self._callee_signature(query, symbol, target)
+        self._check_call_arity(symbol, name, args_type)
+        self._bind_call_arguments(query, symbol, args_type)
 
         result_tv = query.create_type_var(
             name=f"call_{symbol.node_id}", line=symbol.ast_node.line
         )
         query.add_equality(
-            callee.return_type,
+            return_type,
+            result_tv,
+            line=symbol.ast_node.line,
+        )
+
+        return result_tv
+
+    def FieldAccessSymbol(self, query, symbol):
+        target_type = self._query_type(query, symbol.target.node_id)
+        result_tv = query.create_type_var(
+            name=f"field_{symbol.node_id}", line=symbol.ast_node.line
+        )
+        query.add_member_access(
+            target_type,
+            symbol.access.name,
             result_tv,
             line=symbol.ast_node.line,
         )
@@ -291,8 +307,53 @@ class ExpressionResolver:
         query(QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=cond.node_id))
         return None
 
+    def _bound_sig(self, query, member, ref):
+        sig = query.function_signature(member)
+
+        # Argument 0 of a class function is always the receiver, whatever
+        # it is named; bind the parameter to this class's instance type and
+        # keep it in the bound signature's self slot. Work on a copy: the
+        # cached signature is shared with direct calls.
+        if member.args and sig.args_type:
+            receiver = ClassType(ref=ref)
+            query.add_equality(
+                sig.args_type[0], receiver, line=member.ast_node.line
+            )
+            sig = BoundFunctionRefType(
+                return_type=sig.return_type,
+                args_type=list(sig.args_type[1:]),
+                self_type=receiver,
+                is_user_defined=sig.is_user_defined,
+                ptr=sig.ptr,
+            )
+
+        return sig
+
     def ClassSymbol(self, query, symbol):
-        raise Exception(symbol)
+        ref = ClassRefType(class_id=symbol.node_id, debug_name=symbol.name.name)
+
+        ref.fields = {
+            name: self._query_type(query, member.node_id)
+            for name, member in symbol.fields.items()
+        }
+        ref.methods = {
+            name: self._bound_sig(query, member, ref)
+            for name, member in symbol.methods.items()
+        }
+        ref.magics = {
+            kind: self._bound_sig(query, member, ref)
+            for kind, member in symbol.magics.items()
+        }
+
+        init = symbol.magics.get(MagicKind.INITIALIZER)
+
+        if init is not None:
+            ref.args_type = list(ref.magics[MagicKind.INITIALIZER].args_type)
+
+        return ref
+
+    def PassSymbol(self, q, s):
+        pass
 
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)

@@ -189,6 +189,12 @@ class SymbolTableManager:
         self.global_scope.define_symbol_id(symbol_id, symbol)
         return symbol
 
+    def define_class_in_parent(self, name, symbol_id, symbol):
+        parent = self.current_scope.parent or self.global_scope
+        parent.define_class(name, symbol)
+        self.global_scope.define_symbol_id(symbol_id, symbol)
+        return symbol
+
     # Public ID lookups: one global namespace.
 
     def lookup_symbol_id(self, symbol_id):

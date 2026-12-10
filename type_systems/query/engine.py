@@ -36,6 +36,9 @@ class QueryEngine:
     def add_operator(self, op, left, right, result, line=None):
         self.solver.add_operator(op, left, right, result, line)
 
+    def add_member_access(self, target, name, result, line=None):
+        self.solver.add_member_access(target, name, result, line)
+
     def create_type_var(self, name=None, line=None):
         self._type_var_counter += 1
         return TypeVar(id=self._type_var_counter, name=name, line=line)

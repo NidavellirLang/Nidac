@@ -62,6 +62,11 @@ class StatementBuilder(BaseBuilder):
 
     @v_args(childs=True)
     def visit_AssignAST(self, node, childs=None):
+        if isinstance(node.target, FieldAccessAST):
+            symbol = self.create(AssignSymbol, node, declared=None, **childs)
+            childs.target.uses.append(symbol)
+            return symbol
+
         declared = self.get_parent_assign(node)
 
         declared_type = declared.type if declared is not None else node.type
@@ -123,11 +128,19 @@ class StatementBuilder(BaseBuilder):
     @v_args(childs=True)
     def visit_ClassAST(self, node, childs=None):
         methods, fields, magics = self._calculate_class_field(childs.body)
-        return self.create(
+
+        symbol = self.create(
             ClassSymbol,
             node,
             name=childs.name,
+            body=childs.body,
             methods=methods,
             fields=fields,
             magics=magics,
         )
+
+        self.symbol_table.define_class_in_parent(
+            childs.name.name, node.node_id, symbol
+        )
+
+        return symbol

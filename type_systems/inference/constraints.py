@@ -33,6 +33,17 @@ class OperatorConstraint:
 
 
 @dataclass(slots=True)
+class MemberAccessConstraint:
+    target: Type | TypeVar
+    name: str
+    result: Type | TypeVar
+    line: Line
+
+    def apply(self, solver):
+        solver.resolve_member_access(self.target, self.name, self.result, self.line)
+
+
+@dataclass(slots=True)
 class UnaryOperatorConstraint:
     op: UnaryOp
     operand: Type | TypeVar
