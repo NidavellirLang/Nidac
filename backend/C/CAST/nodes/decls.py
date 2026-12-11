@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field as dc_field
 from language.types import Type
 from .main import CNode, CDecl, CExpr, CBlock, DATACLASS_ARGS

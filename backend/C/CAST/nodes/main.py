@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from utils.tree_utils import TreeReprMixin
 from types import MappingProxyType

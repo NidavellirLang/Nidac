@@ -46,6 +46,13 @@ __all__ = [
 
 _MISSING = object()
 
+#: Per-node-type caches: child specs, node-ness and processor child-requests
+#: depend only on the type, so they are resolved once instead of per node.
+_CHILD_SPEC_CACHE: dict[type, tuple] = {}
+_NODE_TYPE_CACHE: dict[type, bool] = {}
+_REQUESTS_CACHE: dict[type, bool] = {}
+_SCOPE_CACHE: dict[type, bool] = {}
+
 
 @dataclass(frozen=True, slots=True)
 class Child:
@@ -146,23 +153,44 @@ class DerivedData(Mapping):
     def for_namespace(self, namespace):
         """A live view of ``namespace``'s store inside this bucket."""
 
-        self._namespaces.setdefault(namespace, {})
+        namespaces = self._namespaces
 
-        return DerivedData(self._namespaces, namespace)
+        if namespace not in namespaces:
+            namespaces[namespace] = {}
+
+        return DerivedData(namespaces, namespace)
 
     def accumulate(self, name, *values):
         """Append values under ``name``, creating the list on first write."""
 
-        self._store().setdefault(name, []).extend(values)
+        store = self._store()
+        bucket = store.get(name)
+
+        if bucket is None:
+            bucket = store[name] = []
+
+        bucket.extend(values)
 
     def _store(self):
-        return self._namespaces.setdefault(self._namespace, {})
+        namespaces = self._namespaces
+        store = namespaces.get(self._namespace)
+
+        if store is None:
+            store = namespaces[self._namespace] = {}
+
+        return store
 
     def __getattr__(self, name):
         if name.startswith("_"):
             raise AttributeError(name)
 
-        return self._store().setdefault(name, [])
+        store = self._store()
+        bucket = store.get(name)
+
+        if bucket is None:
+            bucket = store[name] = []
+
+        return bucket
 
     def __getitem__(self, namespace):
         return self._namespaces[namespace]
@@ -184,6 +212,29 @@ def _child_spec(spec):
     return spec.name, spec.optional
 
 
+def _raise_missing(namespace, child_name, node, fn, visitor_name):
+    node_info = ""
+
+    if node is not None:
+        node_type = type(node).__name__
+        node_id = getattr(node, "node_id", None)
+        node_id_info = f"(node_id={node_id})" if node_id is not None else ""
+        node_info = f" while visiting node {node_type} {node_id_info}".strip()
+
+    if visitor_name is None and fn is not None:
+        visitor_name = getattr(fn, "__name__", type(fn).__name__)
+
+    visitor_info = ""
+
+    if visitor_name is not None:
+        visitor_info = f" by visitor {visitor_name}"
+
+    raise NidavellirInternalError(
+        f"Visitor {namespace!r}{visitor_info} did not produce a result "
+        f"for child '{child_name}'{node_info}"
+    )
+
+
 def is_node(value):
     """Whether a child field value should be traversed as a node.
 
@@ -191,7 +242,14 @@ def is_node(value):
     dataclass counts as a node, everything else is a plain value.
     """
 
-    return hasattr(value, "__children__") or is_dataclass(type(value))
+    node_type = type(value)
+    cached = _NODE_TYPE_CACHE.get(node_type)
+
+    if cached is None:
+        cached = hasattr(value, "__children__") or is_dataclass(node_type)
+        _NODE_TYPE_CACHE[node_type] = cached
+
+    return cached
 
 
 def iter_children(node):
@@ -202,9 +260,16 @@ def iter_children(node):
     yield nothing.
     """
 
-    for spec in getattr(type(node), "__children__", ()):
-        name, optional = _child_spec(spec)
+    node_type = type(node)
+    specs = _CHILD_SPEC_CACHE.get(node_type)
 
+    if specs is None:
+        specs = tuple(
+            _child_spec(spec) for spec in getattr(node_type, "__children__", ())
+        )
+        _CHILD_SPEC_CACHE[node_type] = specs
+
+    for name, optional in specs:
         value = getattr(node, name, _MISSING)
 
         if value is _MISSING:
@@ -220,9 +285,7 @@ def iter_children(node):
             continue
 
         if isinstance(value, dict):
-            yield name, {
-                key: item for key, item in value.items() if is_node(item)
-            }
+            yield name, {key: item for key, item in value.items() if is_node(item)}
             continue
 
         if is_node(value):
@@ -260,6 +323,11 @@ class Traversal:
         "seen",
         "finisher",
         "collect_keys",
+        "_dispatch_cache",
+        "_plan_cache",
+        "_hook_cache",
+        "_compiled",
+        "_vis",
     )
 
     def __init__(self, ctx=None, processors=None):
@@ -273,6 +341,18 @@ class Traversal:
         self.finisher = None
         #: Result keys worth collecting: processors requesting child results.
         self.collect_keys = frozenset()
+        #: Per-node-type dispatch tables, built lazily by :meth:`_dispatch_for`.
+        self._dispatch_cache = {}
+        #: Per-node-type walk plans (scope flag, child specs, call specs),
+        #: built lazily by :meth:`_plan_for`; everything ``visit`` needs per
+        #: node that depends only on the node type.
+        self._plan_cache = {}
+        #: Bound ``on_*`` hooks per hook name, resolved once.
+        self._hook_cache = {}
+        #: Generated per-type ``visit`` functions, by node type.
+        self._compiled = {}
+        #: Child-facing view of the same: visitor, or False for plain values.
+        self._vis = {}
 
         self.init_processors(
             self.PROCESSORS if processors is None else processors,
@@ -283,6 +363,12 @@ class Traversal:
     # ------------------------------------------------------------------
 
     def init_processors(self, processors):
+        self._dispatch_cache = {}
+        self._plan_cache = {}
+        self._hook_cache = {}
+        self._compiled = {}
+        self._vis = {}
+
         for processor in processors:
             if isinstance(processor, type):
                 if getattr(processor, "__req_ctx__", False):
@@ -310,14 +396,21 @@ class Traversal:
         self.finisher = finishers[0] if finishers else None
 
         def requests_childs(processor):
-            for name in dir(processor):
-                fn = getattr(processor, name, None)
-                fn = getattr(fn, "__func__", fn)
+            processor_type = type(processor)
+            cached = _REQUESTS_CACHE.get(processor_type)
 
-                if callable(fn) and getattr(fn, "__req_children__", False):
-                    return True
+            if cached is not None:
+                return cached
 
-            return False
+            result = any(
+                callable(fn)
+                and getattr(getattr(fn, "__func__", fn), "__req_children__", False)
+                for name in dir(processor)
+                for fn in (getattr(processor, name, None),)
+            )
+            _REQUESTS_CACHE[processor_type] = result
+
+            return result
 
         self.collect_keys = frozenset(
             self.result_key(processor)
@@ -351,14 +444,51 @@ class Traversal:
         return isinstance(node, targets)
 
     def is_scope(self, node):
-        return getattr(node, "__scope__", False)
+        node_type = type(node)
+        cached = _SCOPE_CACHE.get(node_type)
+
+        if cached is None:
+            cached = bool(getattr(node, "__scope__", False))
+            _SCOPE_CACHE[node_type] = cached
+
+        return cached
 
     def requires_child_response(self, fn):
         return getattr(fn, "__req_children__", False)
 
-    def get_matching_processors(self, node):
+    @staticmethod
+    def _fn_flags(fn):
+        """The ``v_args`` flags of ``fn`` as ``(parent, is_child, childs, derived)``."""
+
+        if fn is None:
+            return (False, False, False, False)
+
+        func = getattr(fn, "__func__", fn)
+
+        return (
+            getattr(func, "__parent__", False),
+            getattr(func, "__is_child__", False),
+            getattr(func, "__req_children__", False),
+            getattr(func, "__derived_data__", False),
+        )
+
+    def _dispatch_for(self, node):
+        """Dispatch entries for ``node``'s type, built once and cached.
+
+        Each entry is ``(processor, key, specific, specific_flags, generic,
+        generic_flags, namespace)``; everything ``visit`` looks up per node
+        (visit name, targets, handler functions, flags, result key) depends
+        only on the node type and the fixed processor list.
+        """
+
+        node_type = type(node)
+        entries = self._dispatch_cache.get(node_type)
+
+        if entries is not None:
+            return entries
+
         name = self.visit_name(node)
-        matching = []
+        entries = []
 
         for processor in self.processors:
             if not self.is_req(processor, node):
@@ -377,9 +507,29 @@ class Traversal:
 
                 continue
 
-            matching.append((processor, specific, generic))
+            entries.append(
+                (
+                    processor,
+                    self.result_key(processor),
+                    specific,
+                    self._fn_flags(specific),
+                    generic,
+                    self._fn_flags(generic),
+                    getattr(processor, "namespace", None),
+                )
+            )
 
-        return matching
+        self._dispatch_cache[node_type] = entries
+
+        return entries
+
+    def get_matching_processors(self, node):
+        return [
+            (processor, specific, generic)
+            for processor, _key, specific, _sf, generic, _gf, _ns in self._dispatch_for(
+                node
+            )
+        ]
 
     def requires_derived(self, fn):
         return getattr(fn, "__derived_data__", False)
@@ -392,20 +542,24 @@ class Traversal:
 
         return self.bucket.for_namespace(namespace)
 
-    def func_caller(self, fn, parent, is_child, children_response, derived_data, *args):
-        func = getattr(fn, "__func__", fn)
+    def func_caller(
+        self, fn, flags, parent, is_child, children_response, derived_data, *args
+    ):
+        """Generic handler call. Kept for subclasses; ``visit`` no longer goes
+        through it (see :meth:`_invoke`)."""
+
         kw = {}
 
-        if getattr(func, "__parent__", False):
+        if flags[0]:
             kw["parent"] = parent
 
-        if getattr(func, "__is_child__", False):
+        if flags[1]:
             kw["is_child"] = is_child
 
-        if getattr(func, "__req_children__", False):
+        if flags[2]:
             kw["childs"] = children_response
 
-        if getattr(func, "__derived_data__", False):
+        if flags[3]:
             kw["derived"] = derived_data
 
         return fn(*args, **kw)
@@ -414,46 +568,55 @@ class Traversal:
     # Child result handling
     # ------------------------------------------------------------------
 
-    def process_children(self, node, parent, required_namespaces):
+    def process_children(self, node, parent, required_namespaces, collect=True):
+        """Standalone child walk, equivalent to the loop inlined in ``visit``.
+
+        ``visit`` does not call this any more (the extra Python frame per node
+        cost time and halved the usable recursion depth); it remains for
+        callers that drive children by hand.
+        """
+
+        visit = self.visit
         child_results = {}
 
         for name, child in iter_children(node):
             if isinstance(child, list):
                 result = [
-                    self.visit(item, parent, True, required_namespaces)
-                    for item in child
-                    if item is not None
+                    visit(item, parent, True, required_namespaces) for item in child
                 ]
             elif isinstance(child, dict):
                 result = _DictResults(
                     {
-                        key: self.visit(item, parent, True, required_namespaces)
+                        key: visit(item, parent, True, required_namespaces)
                         for key, item in child.items()
-                        if item is not None
                     }
                 )
             else:
-                result = self.visit(child, parent, True, required_namespaces)
+                result = visit(child, parent, True, required_namespaces)
 
-            child_results[name] = result
+            if collect:
+                child_results[name] = result
 
         return child_results
 
-    def calculate_children(self, namespace, children_response, node=None, visitor_name=None):
+    def calculate_children(
+        self, namespace, children_response, node=None, visitor_name=None
+    ):
+        return self._build_child_results(
+            namespace, children_response, node, visitor_name=visitor_name
+        )
+
+    def _build_child_results(self, namespace, data, node, fn=None, visitor_name=None):
+        """Pick ``namespace``'s value out of every child result.
+
+        Takes the raw ``{field: result | [results] | _DictResults}`` mapping;
+        the visitor name for the error message is only derived when a result
+        is actually missing.
+        """
+
         final = {}
 
-        node_info = ""
-        if node is not None:
-            node_type = type(node).__name__
-            node_id = getattr(node, "node_id", None)
-            node_id_info = f"(node_id={node_id})" if node_id is not None else ""
-            node_info = f" while visiting node {node_type} {node_id_info}".strip()
-
-        visitor_info = ""
-        if visitor_name is not None:
-            visitor_info = f" by visitor {visitor_name}"
-
-        for child_name, child_response in children_response.items():
+        for child_name, child_response in data.items():
             if isinstance(child_response, _DictResults):
                 response = {}
 
@@ -461,42 +624,30 @@ class Traversal:
                     value = item.get(namespace)
 
                     if value is None:
-                        raise NidavellirInternalError(
-                            f"Visitor {namespace!r}{visitor_info} did not produce a result "
-                            f"for child '{child_name}'{node_info}"
-                        )
+                        _raise_missing(namespace, child_name, node, fn, visitor_name)
 
                     response[key] = value
 
                 final[child_name] = response
-                continue
-
-            if isinstance(child_response, list):
+            elif isinstance(child_response, list):
                 response = []
 
                 for item in child_response:
                     value = item.get(namespace)
 
                     if value is None:
-                        raise NidavellirInternalError(
-                            f"Visitor {namespace!r}{visitor_info} did not produce a result "
-                            f"for child '{child_name}'{node_info}"
-                        )
+                        _raise_missing(namespace, child_name, node, fn, visitor_name)
 
                     response.append(value)
 
                 final[child_name] = response
-                continue
+            else:
+                value = child_response.get(namespace)
 
-            value = child_response.get(namespace)
+                if value is None:
+                    _raise_missing(namespace, child_name, node, fn, visitor_name)
 
-            if value is None:
-                raise NidavellirInternalError(
-                    f"Visitor {namespace!r}{visitor_info} did not produce a result "
-                    f"for child '{child_name}'{node_info}"
-                )
-
-            final[child_name] = value
+                final[child_name] = value
 
         return ChildResults(final)
 
@@ -504,155 +655,330 @@ class Traversal:
     # Core walk
     # ------------------------------------------------------------------
 
-    def visit(self, node, parent=None, is_child=False, required_namespaces=None):
-        if self.seen is not None:
-            node_id = id(node)
+    def _plan_for(self, node):
+        """Everything ``visit`` needs for ``node``'s type, built once.
 
-            if node_id in self.seen:
-                return {}
+        ``(scoped, child_specs, needs_childs, entries)`` where each entry is
+        ``(key, collected, namespace, specific_call, generic_call)`` and a call
+        is ``None`` or ``(fn, simple, parent, is_child, childs, derived)``;
+        ``simple`` handlers take no ``v_args`` extras and are called as
+        ``fn(node)``.
+        """
 
-            self.seen.add(node_id)
+        node_type = type(node)
 
-        current = Parent(node, parent)
+        specs = _CHILD_SPEC_CACHE.get(node_type)
 
-        scoped = self.is_scope(node)
-        enclosing = self.bucket
+        if specs is None:
+            specs = tuple(
+                _child_spec(spec) for spec in getattr(node_type, "__children__", ())
+            )
+            _CHILD_SPEC_CACHE[node_type] = specs
 
-        if scoped:
-            self.on_enter_scope(node)
+        collect_keys = self.collect_keys
+        needs_childs = False
+        entries = []
 
-            # A scope opens its own bucket; everything until the matching exit
-            # writes there, so nested scopes never mix.
-            self.bucket = DerivedData({})
+        def call_spec(fn, flags):
+            if fn is None:
+                return None
 
-        try:
-            matching = self.get_matching_processors(node)
+            return (fn, not any(flags), *flags)
 
-            requested = set()
-            interested = set()
+        for (
+            _p,
+            key,
+            specific,
+            s_flags,
+            generic,
+            g_flags,
+            namespace,
+        ) in self._dispatch_for(node):
+            if s_flags[2] or g_flags[2]:
+                needs_childs = True
 
-            for processor, specific, generic in matching:
-                interested.add(self.result_key(processor))
-
-                requires_response = (
-                    self.requires_child_response(specific)
-                    if specific is not None
-                    else False
-                ) or (
-                    self.requires_child_response(generic)
-                    if generic is not None
-                    else False
+            entries.append(
+                (
+                    key,
+                    key in collect_keys,
+                    namespace,
+                    call_spec(specific, s_flags),
+                    call_spec(generic, g_flags),
                 )
-
-                if not requires_response:
-                    continue
-
-                requested.add(self.result_key(processor))
-
-            if required_namespaces is not None:
-                requested.intersection_update(required_namespaces)
-
-            child_results = ChildResults(
-                self.process_children(node, current, None)
             )
 
-            result = {}
+        plan = (bool(self.is_scope(node)), specs, needs_childs, tuple(entries))
+        self._plan_cache[node_type] = plan
 
-            for processor, specific, generic in matching:
-                key = self.result_key(processor)
+        return plan
 
-                if (
-                    required_namespaces is not None
-                    and key not in required_namespaces
-                ):
-                    collect_result = False
-                else:
-                    collect_result = key in self.collect_keys
+    def _resolve(self, node):
+        """Child-facing lookup: the compiled visitor of ``node``'s type, or
+        ``False`` when values of that type are plain data, not nodes."""
 
-                specific_res = None
+        node_type = type(node)
 
-                specific_requires = (
-                    self.requires_child_response(specific)
-                    if specific is not None
-                    else False
-                )
+        if not is_node(node):
+            self._vis[node_type] = False
 
-                generic_requires = (
-                    self.requires_child_response(generic)
-                    if generic is not None
-                    else False
-                )
+            return False
 
-                if specific is not None:
-                    specific_children = None
+        visitor = self._compiled.get(node_type)
 
-                    if specific_requires:
-                        specific_children = self.calculate_children(
-                            key,
-                            child_results,
-                            node,
-                            visitor_name=getattr(specific, "__name__", type(specific).__name__),
-                        )
+        if visitor is None:
+            visitor = self._compile_for(node)
 
-                    specific_res = self.func_caller(
-                        specific,
-                        parent,
-                        is_child,
-                        specific_children,
-                        self.derived_for(specific, getattr(processor, "namespace", None)),
-                        node,
-                    )
+        self._vis[node_type] = visitor
+
+        return visitor
+
+    def _compile_for(self, node):
+        """Generate the ``visit`` function specialised for ``node``'s type.
+
+        The per-type plan (child fields, handlers, flags) is baked into
+        straight-line source: no spec loop, no flag tests, no tuple unpacking
+        at run time. Handlers, keys and namespaces are bound as closure
+        constants. Semantics follow the generic algorithm exactly: children
+        are visited field by field in declaration order, then every processor
+        runs in registration order.
+        """
+
+        node_type = type(node)
+        scoped, specs, needs_childs, entries = self._plan_for(node)
+        tname = node_type.__name__
+        consts = {}
+
+        def const(prefix, value):
+            name = f"{prefix}{len(consts)}"
+            consts[name] = value
+
+            return name
+
+        body = []
+
+        def emit(indent, text):
+            body.append("    " * indent + text)
+
+        if needs_childs:
+            emit(0, "child_data = {}")
+
+        if specs:
+            emit(0, "current = Parent(node, parent)")
+
+        for name, optional in specs:
+            field_name = repr(name)
+
+            emit(0, f"value = getattr(node, {field_name}, MISSING)")
+
+            if optional:
+                emit(0, "if value is not MISSING and value is not None:")
+                first = "if"
+            else:
+                emit(0, "if value is not MISSING:")
+                emit(1, "if value is None:")
+                emit(2, f"raise ValueError({f'{tname}.{name} cannot be None'!r})")
+                first = "elif"
+
+            emit(1, f"{first} isinstance(value, list):")
+
+            if needs_childs:
+                emit(2, "res = []")
+
+            emit(2, "for item in value:")
+            emit(3, "f = vis_get(type(item))")
+            emit(3, "if f is None:")
+            emit(4, "f = resolve(item)")
+            emit(3, "if f:")
+            emit(
+                4,
+                (
+                    "res.append(f(item, current, True, None))"
+                    if needs_childs
+                    else "f(item, current, True, None)"
+                ),
+            )
+
+            if needs_childs:
+                emit(2, f"child_data[{field_name}] = res")
+
+            emit(1, "elif isinstance(value, dict):")
+
+            if needs_childs:
+                emit(2, "res = _DictResults()")
+                emit(2, "for key, item in value.items():")
+            else:
+                emit(2, "for item in value.values():")
+
+            emit(3, "f = vis_get(type(item))")
+            emit(3, "if f is None:")
+            emit(4, "f = resolve(item)")
+            emit(3, "if f:")
+            emit(
+                4,
+                (
+                    "res[key] = f(item, current, True, None)"
+                    if needs_childs
+                    else "f(item, current, True, None)"
+                ),
+            )
+
+            if needs_childs:
+                emit(2, f"child_data[{field_name}] = res")
+
+            emit(1, "else:")
+            emit(2, "f = vis_get(type(value))")
+            emit(2, "if f is None:")
+            emit(3, "f = resolve(value)")
+            emit(2, "if not f:")
+            message = f"Invalid child field: {tname}.{name}, "
+            message = message.replace("{", "{{").replace("}", "}}") + "{value}"
+            emit(3, f"raise TypeError(f{message!r})")
+            emit(
+                2,
+                (
+                    f"child_data[{field_name}] = f(value, current, True, None)"
+                    if needs_childs
+                    else "f(value, current, True, None)"
+                ),
+            )
+
+        def call_expr(call, key_const, ns_const):
+            fn, simple, want_parent, want_is_child, want_childs, want_derived = call
+            fn_const = const("F", fn)
+
+            if simple:
+                return f"{fn_const}(node)"
+
+            args = ["node"]
+
+            if want_parent:
+                args.append("parent=parent")
+
+            if want_is_child:
+                args.append("is_child=is_child")
+
+            if want_childs:
+                args.append(f"childs=build({key_const}, child_data, node, {fn_const})")
+
+            if want_derived:
+                args.append(f"derived=self.bucket.for_namespace({ns_const})")
+
+            return f"{fn_const}({', '.join(args)})"
+
+        emit(0, "result = {}")
+
+        for key, collected, namespace, specific, generic in entries:
+            key_const = const("K", key)
+            ns_const = const("NS", namespace)
+            value_expr = None
+
+            if specific is not None:
+                value_expr = call_expr(specific, key_const, ns_const)
 
                 if generic is not None:
-                    generic_children = None
+                    emit(0, f"res = {value_expr}")
+                    emit(0, call_expr(generic, key_const, ns_const))
+                    value_expr = "res"
+            else:
+                value_expr = call_expr(generic, key_const, ns_const)
 
-                    if generic_requires:
-                        generic_children = self.calculate_children(
-                            key,
-                            child_results,
-                            node,
-                            visitor_name=getattr(generic, "__name__", type(generic).__name__),
-                        )
+            if collected:
+                emit(0, f"res = {value_expr}")
+                emit(0, f"if req is None or {key_const} in req:")
+                emit(1, f"result[{key_const}] = res")
+            elif value_expr != "res":
+                emit(0, value_expr)
 
-                    generic_result = self.func_caller(
-                        generic,
-                        parent,
-                        is_child,
-                        generic_children,
-                        self.derived_for(generic, getattr(processor, "namespace", None)),
-                        node,
-                    )
+        emit(0, "return result")
 
-                    if specific is None:
-                        specific_res = generic_result
+        head = [
+            "def visit_node(node, parent, is_child, req):",
+            "    seen = self.seen",
+            "    if seen is not None:",
+            "        node_id = id(node)",
+            "        if node_id in seen:",
+            "            return {}",
+            "        seen.add(node_id)",
+        ]
 
-                if collect_result:
-                    result[key] = specific_res
+        if scoped:
+            head += [
+                "    enclosing = self.bucket",
+                "    self.on_enter_scope(node)",
+                "    self.bucket = DerivedData({})",
+                "    try:",
+                *("        " + line for line in body),
+                "    finally:",
+                "        self.on_exit_scope(node)",
+                "        self.bucket = enclosing",
+            ]
+        else:
+            head += ["    " + line for line in body]
 
-            return result
+        params = ", ".join(
+            [
+                "self",
+                "vis_get",
+                "resolve",
+                "build",
+                "MISSING",
+                "Parent",
+                "DerivedData",
+                "_DictResults",
+                *consts,
+            ]
+        )
+        source = (
+            f"def factory({params}):\n"
+            + "\n".join("    " + line for line in head)
+            + "\n    return visit_node\n"
+        )
 
-        finally:
-            if scoped:
-                self.on_exit_scope(node)
+        namespace = {}
+        exec(compile(source, f"<traversal visit {tname}>", "exec"), {}, namespace)
 
-            self.bucket = enclosing
+        visitor = namespace["factory"](
+            self,
+            self._vis.get,
+            self._resolve,
+            self._build_child_results,
+            _MISSING,
+            Parent,
+            DerivedData,
+            _DictResults,
+            *consts.values(),
+        )
+
+        self._compiled[node_type] = visitor
+
+        return visitor
+
+    def visit(self, node, parent=None, is_child=False, required_namespaces=None):
+        visitor = self._compiled.get(type(node))
+
+        if visitor is None:
+            visitor = self._compile_for(node)
+
+        return visitor(node, parent, is_child, required_namespaces)
 
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     def call_processor_fn(self, name, *args):
-        processors = self.processors
-        lifecycle = self.lifecycle_processors
+        hooks = self._hook_cache.get(name)
 
-        if lifecycle:
-            processors = (*processors, *lifecycle)
+        if hooks is None:
+            hooks = tuple(
+                fn
+                for processor in (*self.processors, *self.lifecycle_processors)
+                for fn in (getattr(processor, name, None),)
+                if fn is not None
+            )
+            self._hook_cache[name] = hooks
 
-        for processor in processors:
-            fn = getattr(processor, name, None)
-
-            if fn is not None:
-                fn(*args)
+        for fn in hooks:
+            fn(*args)
 
     def on_exit_scope(self, node):
         self.call_processor_fn("on_exit_scope", node)

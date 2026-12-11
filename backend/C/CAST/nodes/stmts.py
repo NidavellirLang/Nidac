@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field as dc_field
 from .main import CNode, CExpr, CStmt, DATACLASS_ARGS
 
