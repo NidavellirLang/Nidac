@@ -3,11 +3,16 @@ from AST.base import *
 
 from language.types import Type
 from utils.errors import *
+from utils.walker import Walker
 from semantic.symbol_types import *
 
 
-class IRGen:
+class IRGen(Walker):
+    handler_prefix = "gen_"
+
     def __init__(self, asts, ctx):
+        super().__init__()
+
         self.asts = asts
         self.ctx = ctx
         self.id_alloc = ctx["id_alloc"]
@@ -370,13 +375,7 @@ class IRGen:
         if ast is None:
             return None
 
-        name = type(ast).__name__
-        func = getattr(self, f"gen_{name}", None)
-
-        if func is None:
-            raise NidavellirInternalError(f"No HIR generator for {name}")
-
-        return func(ast)
+        return self.dispatch(ast, kind="HIR generator")
 
     def gen_expr(self, ast):
         result = self.gen(ast)

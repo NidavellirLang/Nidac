@@ -1,7 +1,6 @@
-from functools import lru_cache
-
 from HIR.irs import ClassIR, FunctionIR
 from utils import RawIdAlloc
+from utils.walker import Walker
 
 from ..lirs import Module
 from .block_manager import BlockManager
@@ -11,13 +10,14 @@ from .scopes import ScopeManager
 from .statements import Statements
 
 
-class LIRWalker:
+class LIRWalker(Walker):
     """Walks the HIR tree top-down and dispatches each node to a
     ``visit_<Name>`` method on ``Statements`` / ``Expressions`` / ``Classes``
-    (or here for suites). No lowering logic lives here. Handler resolution is
-    memoized per node type: same node -> same ``(handler, scoped)``."""
+    (or here for suites). No lowering logic lives here."""
 
     def __init__(self, ctx):
+        super().__init__()
+
         self.ctx = ctx
         self.module = Module()
         self.id_alloc = RawIdAlloc()
@@ -29,9 +29,6 @@ class LIRWalker:
         self.expressions = Expressions(self)
         self.classes = Classes(self)
 
-        # Per-instance cache: bound handlers die with this walker.
-        self._resolve = lru_cache(maxsize=None)(self._resolve)
-
         ctx["lir_scope_manager"] = self.scope_manager
         ctx["lir_module"] = self.module
         ctx["lir_id_alloc"] = self.id_alloc
@@ -39,48 +36,20 @@ class LIRWalker:
 
     # ------------------------------ dispatch ------------------------------
 
-    def _resolve(self, node_type):
-        name = f"visit_{node_type.__name__}"
+    def _targets(self):
+        return (self.statements, self.expressions, self.classes, self)
 
-        for target in (self.statements, self.expressions, self.classes, self):
-            handler = getattr(target, name, None)
+    def enter_scope(self, node):
+        self.scope_manager.enter_scope()
 
-            if handler is not None:
-                return handler, getattr(node_type, "__scope__", False)
-
-        return None, False
+    def exit_scope(self, node):
+        self.scope_manager.exit_scope()
 
     def lower_stmt(self, node):
-        handler, scoped = self._resolve(type(node))
-
-        if handler is None:
-            raise NotImplementedError(f"Unsupported statement: {type(node).__name__}")
-
-        if scoped:
-            self.scope_manager.enter_scope()
-
-            try:
-                return handler(node)
-            finally:
-                self.scope_manager.exit_scope()
-
-        return handler(node)
+        return self.dispatch(node, kind="statement")
 
     def lower_expr(self, node):
-        handler, scoped = self._resolve(type(node))
-
-        if handler is None:
-            raise NotImplementedError(f"Unsupported expression: {type(node).__name__}")
-
-        if scoped:
-            self.scope_manager.enter_scope()
-
-            try:
-                return handler(node)
-            finally:
-                self.scope_manager.exit_scope()
-
-        return handler(node)
+        return self.dispatch(node, kind="expression")
 
     # ------------------------------ walking ------------------------------
 
