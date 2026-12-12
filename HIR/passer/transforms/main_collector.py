@@ -1,20 +1,18 @@
-from language.types import IntType
+from language.types import FunctionRefType, IntType
 from semantic.symbol_types import IdentifierSymbol
 from ..transformer import IRTransform, PassContractError
 from ...irs import (
     BlockIR,
     ClassIR,
-    DefinitionIR,
     FunctionIR,
     IRImport,
     NumberIR,
     ReturnIR,
-    StructIR,
 )
 
 
 class CollectMain(IRTransform):
-    module_types = (ClassIR, DefinitionIR, FunctionIR, IRImport, StructIR)
+    module_types = (ClassIR, FunctionIR, IRImport)
 
     def run(self, module, ctx=None):
         self.ctx = ctx
@@ -42,7 +40,7 @@ class CollectMain(IRTransform):
                 name="main",
                 args=[],
                 body=main_stmts,
-                type=int_type,
+                type=FunctionRefType(return_type=int_type, args_type=[]),
                 is_main_func=True,
             )
         )

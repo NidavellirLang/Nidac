@@ -8,6 +8,7 @@ from semantic import Visitor
 from import_systems import ImportSystem
 from type_systems import TypeSystem
 from HIR import IRProcessor
+from MIR import MIRProcessor
 from LIR import LIRProcessor
 
 from backend.C.CAST.transpiler.lir_visitor import LIRVisitor
@@ -44,7 +45,9 @@ class Nidac:
         self.symbol_table = None
 
         self.hir = None
+        self.mir = None
         self.lir = None
+
         self.cast = None
         self.final_c_code = None
 
@@ -81,6 +84,11 @@ class Nidac:
         timer.start("HIR Generator")
         self.HIRGen()
         if SysArgs.stop_after == "hir":
+            return self._print_time(timer)
+
+        timer.start("MIR Generator")
+        self.MIRGen()
+        if SysArgs.stop_after == "mir":
             return self._print_time(timer)
 
         timer.start("LIR Generator")
@@ -160,7 +168,17 @@ class Nidac:
             print("===== HIR =====")
             print("\n".join(map(str, self.hir)))
 
+    def MIRGen(self):
+        assert self.hir
+        mirp = MIRProcessor(self.ctx)
+        self.mir = mirp.run(self.hir)
+
+        if SysArgs.dump_mir:
+            print("===== MIR =====")
+            print(self.mir)
+
     def LIRGen(self):
+        assert 0
         lir = LIRProcessor(self.hir, self.ctx)
         self.lir = lir.run()
 

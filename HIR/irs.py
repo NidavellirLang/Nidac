@@ -207,25 +207,6 @@ class WhileIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
-class DefinitionIR(StmtIR):
-    __children__ = (Child("value", optional=True),)
-
-    name: str
-    value: ExprIR = None
-    initializer: StmtIR = None
-
-
-@dataclass(slots=True, kw_only=True, repr=False)  # only use for ir_passer
-class StructIR(StmtIR):
-    __children__ = ("fields", Child("initialize_function", optional=True))
-
-    name: str
-    fields: list[AssignIR] = dc_field(default_factory=list)
-    class_fields: list[tuple] = dc_field(default_factory=list)
-    initialize_function: FunctionIR = None
-
-
-@dataclass(slots=True, kw_only=True, repr=False)
 class StmtExprIR(StmtIR):
     __children__ = ("expr",)
 
@@ -300,28 +281,6 @@ class VariableIR(ExprIR):
 
     name: str
     receiver: ExprIR = None
-
-
-@dataclass(slots=True, kw_only=True, repr=False)
-class FunctionRefIR(ExprIR):
-    name: str
-
-
-@dataclass(slots=True, kw_only=True, repr=False)
-class BoundMethodIR(ExprIR):
-    __children__ = ("receiver",)
-
-    receiver: ExprIR
-    method: str
-
-
-@dataclass(slots=True, kw_only=True, repr=False)
-class BoundCallIR(ExprIR):
-    __children__ = ("bound", "args")
-
-    bound: ExprIR
-    args: list[ExprIR] = dc_field(default_factory=list)
-    ref: Type = None
 
 
 @dataclass(slots=True, kw_only=True, repr=False)

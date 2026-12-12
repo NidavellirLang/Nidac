@@ -134,9 +134,7 @@ class NidavellirError(Exception):
                 for hit in hits:
                     caret_start = max(0, hit.col_start - 1)
                     caret_len = max(1, hit.col_end - hit.col_start)
-                    color = (
-                        f"{BRIGHT_RED}{BOLD}" if hit is main else f"{YELLOW}{BOLD}"
-                    )
+                    color = f"{BRIGHT_RED}{BOLD}" if hit is main else f"{YELLOW}{BOLD}"
 
                     result.append(
                         f"{' ' * 7}{' ' * caret_start}"
@@ -159,9 +157,7 @@ class NidavellirError(Exception):
         else:
             label = f"Lines {', '.join(map(str, line_numbers))}"
 
-        result.append(
-            f"\n{RED}{BOLD}{self.title}{RESET} {GRAY}({label}){RESET}"
-        )
+        result.append(f"\n{RED}{BOLD}{self.title}{RESET} {GRAY}({label}){RESET}")
         result.extend(self._render_snippet(self.lines))
 
         result.append(f"\n{YELLOW}{self.message}{RESET}")
@@ -198,7 +194,7 @@ class NidavellirCodegenError(NidavellirError):
 
 
 class NidavellirInternalError(NidavellirError):
-    pass
+    title = "Internal Compiler Error"
 
 
 class NidavellirNotImplementedError(NidavellirError):

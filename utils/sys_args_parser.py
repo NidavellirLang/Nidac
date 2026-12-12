@@ -115,6 +115,13 @@ class SysArgsClass:
         )
 
         parser.add_argument(
+            "-dpm",
+            "--dump-mir",
+            action="store_true",
+            help="Dump MIR",
+        )
+
+        parser.add_argument(
             "-dpl",
             "--dump-lir",
             action="store_true",
@@ -180,6 +187,7 @@ class SysArgsClass:
                 "type-tree",
                 "type-engine",
                 "hir",
+                "mir",
                 "lir",
                 "cast",
                 "c",
