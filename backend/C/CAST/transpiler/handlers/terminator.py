@@ -6,12 +6,12 @@ from ...nodes import *
 
 class TerminatorMixin:
     @v_args(childs=True)
-    def visit_Return(self, node, childs):
-        assert "value" in childs, "Return without value"
+    def visit_ReturnLIR(self, node, childs):
+        assert "value" in childs, "ReturnLIR without value"
         return CReturn(value=childs.value)
 
     @v_args(childs=True)
-    def visit_Branch(self, node, childs):
+    def visit_BranchLIR(self, node, childs):
         true_target = block_id_to_name(node.true.id)
         false_target = block_id_to_name(node.false.id)
 
@@ -23,6 +23,6 @@ class TerminatorMixin:
             ),
         )
 
-    def visit_Jump(self, node):
+    def visit_JumpLIR(self, node):
         name = block_id_to_name(node.target.id)
         return CGoto(target=name)

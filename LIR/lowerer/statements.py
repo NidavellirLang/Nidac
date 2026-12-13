@@ -1,7 +1,7 @@
 from HIR.irs import FieldAccessIR, IdentifierIR, VariableIR
 from utils.errors import NidavellirError, NidavellirNameError
 
-from ..lirs import Alloca, Function, Store
+from ..lirs import AllocaLIR, FunctionLIR, StoreLIR
 from .lir_util import materialize
 
 
@@ -9,7 +9,6 @@ class Statements:
     def __init__(self, lowerer):
         self.lowerer = lowerer
         self.block_manager = lowerer.block_manager
-        self.scope_manager = lowerer.scope_manager
         self.id_alloc = lowerer.id_alloc
 
     def visit_FunctionIR(self, node):
@@ -23,7 +22,7 @@ class Statements:
 
         blocks, entry_block = self.block_manager.end_function()
 
-        func = Function(
+        func = FunctionLIR(
             args=args,
             blocks=blocks,
             entry_block=entry_block,
@@ -53,17 +52,17 @@ class Statements:
         self.block_manager.close_while()
 
     def visit_DeclareIR(self, node):
-        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
+        alloca = AllocaLIR(id=self.id_alloc.alloc(), type=node.type)
         value = self.lowerer.lower_expr(node.value)
 
         self.block_manager.add_instruction(alloca)
         value = materialize(self.block_manager, self.id_alloc, value)
-        self.block_manager.add_instruction(Store(pointer=alloca, value=value))
+        self.block_manager.add_instruction(StoreLIR(pointer=alloca, value=value))
 
         self.scope_manager.add(node.target.name, alloca)
 
     def visit_DeclareOnlyIR(self, node):
-        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
+        alloca = AllocaLIR(id=self.id_alloc.alloc(), type=node.type)
 
         self.block_manager.add_instruction(alloca)
         self.scope_manager.add(node.target.name, alloca)
@@ -86,7 +85,7 @@ class Statements:
         except KeyError:
             raise NidavellirNameError(f"Variable '{name}' not found") from None
 
-        store = Store(
+        store = StoreLIR(
             pointer=pointer, value=materialize(self.block_manager, self.id_alloc, value)
         )
         self.block_manager.add_instruction(store)

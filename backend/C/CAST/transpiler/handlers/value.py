@@ -2,7 +2,7 @@ from ...nodes import CBool, CFloat, CNone, CNumber, CString
 
 
 class ValueMixin:
-    def visit_Constant(self, node):
+    def visit_ConstantLIR(self, node):
         value = node.value
 
         if value is None:

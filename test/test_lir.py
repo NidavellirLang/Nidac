@@ -19,17 +19,17 @@ from HIR.irs import (
 )
 from LIR import LIRProcessor
 from LIR.lirs import (
-    Alloca,
-    Argument,
-    Binary,
-    Call,
-    Constant,
-    FunctionRef,
-    Instruction,
-    IntrinsicCall,
-    Load,
-    Store,
-    Value,
+    AllocaLIR,
+    ArgumentLIR,
+    BinaryLIR,
+    CallLIR,
+    ConstantLIR,
+    FunctionRefLIR,
+    InstructionLIR,
+    IntrinsicCallLIR,
+    LoadLIR,
+    StoreLIR,
+    ValueLIR,
 )
 from language.binaryops import BinaryOp
 from language.intrinsics import IntrinsicRegistry
@@ -104,21 +104,21 @@ def instructions(module, name):
 
 
 def calls(module, name):
-    return [ins for ins in instructions(module, name) if isinstance(ins, Call)]
+    return [ins for ins in instructions(module, name) if isinstance(ins, CallLIR)]
 
 
 def intrinsic_calls(module, name):
-    return [ins for ins in instructions(module, name) if isinstance(ins, IntrinsicCall)]
+    return [ins for ins in instructions(module, name) if isinstance(ins, IntrinsicCallLIR)]
 
 
 def walk(value, seen):
-    if isinstance(value, Value):
+    if isinstance(value, ValueLIR):
         if id(value) in seen:
             return
         seen[id(value)] = value
     for field in ("function", "pointer", "value", "left", "right", "operand"):
         child = getattr(value, field, None)
-        if isinstance(child, Value):
+        if isinstance(child, ValueLIR):
             walk(child, seen)
     for child in getattr(value, "args", ()):
         walk(child, seen)
@@ -148,7 +148,7 @@ def verify(module):
             for ins in block.instructions:
                 for field in ("function", "pointer", "value", "left", "right", "operand"):
                     value = getattr(ins, field, None)
-                    if isinstance(value, Instruction) and value.id is not None:
+                    if isinstance(value, InstructionLIR) and value.id is not None:
                         assert value.id in defined, (
                             fn.id,
                             type(ins).__name__,
@@ -157,7 +157,7 @@ def verify(module):
                             value.id,
                         )
                 for value in getattr(ins, "args", ()):
-                    if isinstance(value, Instruction) and value.id is not None:
+                    if isinstance(value, InstructionLIR) and value.id is not None:
                         assert value.id in defined, (
                             fn.id,
                             type(ins).__name__,
@@ -206,9 +206,9 @@ def test_simple_call():
     add_calls = calls(module, "main")
 
     assert len(add_calls) == 1
-    assert isinstance(add_calls[0].function, FunctionRef)
+    assert isinstance(add_calls[0].function, FunctionRefLIR)
     assert add_calls[0].function.func_id == function_id(module, "add")
-    assert [type(arg) for arg in add_calls[0].args] == [Constant, Constant]
+    assert [type(arg) for arg in add_calls[0].args] == [ConstantLIR, ConstantLIR]
 
 
 def test_nested_call():
@@ -241,7 +241,7 @@ def test_nested_call():
     assert len(main_calls) == 2
     assert main_calls[0].function.func_id == function_id(module, "add")
     assert main_calls[1].function.func_id == function_id(module, "inc")
-    assert isinstance(main_calls[1].args[0], Call)
+    assert isinstance(main_calls[1].args[0], CallLIR)
     assert main_calls[1].args[0].function.func_id == function_id(module, "add")
 
 
@@ -296,13 +296,13 @@ def test_parameter_assignment():
     module = verify(lower(f))
     body = instructions(module, "f")
 
-    assert isinstance(body[0], Alloca)
-    assert isinstance(body[1], Store)
+    assert isinstance(body[0], AllocaLIR)
+    assert isinstance(body[1], StoreLIR)
     assert body[1].pointer is body[0]
 
     for ins in body:
-        if isinstance(ins, Store):
-            assert not isinstance(ins.pointer, Argument)
+        if isinstance(ins, StoreLIR):
+            assert not isinstance(ins.pointer, ArgumentLIR)
 
 
 def test_function_pointer_parameter():
@@ -339,8 +339,8 @@ def test_function_pointer_parameter():
     apply_calls = calls(module, "apply")
 
     assert len(apply_calls) == 1
-    assert isinstance(apply_calls[0].function, Load)
-    # Function pointer is loaded from alloca; args[0] is the x parameter's load
+    assert isinstance(apply_calls[0].function, LoadLIR)
+    # FunctionLIR pointer is loaded from alloca; args[0] is the x parameter's load
     # (different alloca from f's alloca, which is expected for multi-param functions)
 
 
@@ -361,7 +361,7 @@ def test_void_call():
     assert reset_calls[0].function.func_id == function_id(module, "reset")
     assert reset_calls[0].args == []
     fallthrough = module.functions[0].blocks[0].terminator.value
-    assert isinstance(fallthrough, Constant) and fallthrough.value is None
+    assert isinstance(fallthrough, ConstantLIR) and fallthrough.value is None
 
 
 def test_intrinsic_call():
@@ -384,7 +384,7 @@ def test_intrinsic_call():
     assert len(print_calls) == 1
     assert print_calls[0].intrinsic is IntrinsicRegistry["print"]
     assert print_calls[0].intrinsic.name == "print"
-    assert [type(arg) for arg in print_calls[0].args] == [Constant, Constant, Constant]
+    assert [type(arg) for arg in print_calls[0].args] == [ConstantLIR, ConstantLIR, ConstantLIR]
     assert calls(module, "main") == []
 
 
@@ -410,7 +410,7 @@ def test_intrinsic_call_result():
     assert len(ord_calls) == 1
     assert ord_calls[0].intrinsic.name == "ord"
     assert ord_calls[0].type is INT
-    assert [type(arg) for arg in ord_calls[0].args] == [Constant]
+    assert [type(arg) for arg in ord_calls[0].args] == [ConstantLIR]
 
 
 def run():

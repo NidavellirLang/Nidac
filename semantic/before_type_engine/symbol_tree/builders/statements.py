@@ -64,7 +64,6 @@ class StatementBuilder(BaseBuilder):
     def visit_AssignAST(self, node, childs=None):
         if isinstance(node.target, FieldAccessAST):
             symbol = self.create(AssignSymbol, node, declared=None, **childs)
-            childs.target.uses.append(symbol)
             return symbol
 
         declared = self.get_parent_assign(node)
@@ -81,7 +80,6 @@ class StatementBuilder(BaseBuilder):
             symbol = self.create(
                 AssignSymbol, node, type=declared_type, declared=declared, **childs
             )
-            declared.uses.append(symbol)
 
         return symbol
 

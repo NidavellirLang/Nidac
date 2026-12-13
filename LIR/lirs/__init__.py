@@ -1,5 +1,5 @@
-from .base import LIRNode
-from .block import BasicBlock
+from .base import NodeLIR
+from .block import BasicBlockLIR
 from .instructions import *
 from .module import *
 from .terminators import *

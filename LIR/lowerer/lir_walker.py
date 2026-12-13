@@ -2,11 +2,10 @@ from HIR.irs import ClassIR, FunctionIR
 from utils import RawIdAlloc
 from utils.walker import Walker
 
-from ..lirs import Module
+from ..lirs import ModuleLIR
 from .block_manager import BlockManager
 from .classes import Classes
 from .expressions import Expressions
-from .scopes import ScopeManager
 from .statements import Statements
 
 
@@ -19,9 +18,8 @@ class LIRWalker(Walker):
         super().__init__()
 
         self.ctx = ctx
-        self.module = Module()
+        self.module = ModuleLIR()
         self.id_alloc = RawIdAlloc()
-        self.scope_manager = ScopeManager()
         self.block_manager = BlockManager(self.id_alloc)
         self.function_ids = {}
 
@@ -29,7 +27,6 @@ class LIRWalker(Walker):
         self.expressions = Expressions(self)
         self.classes = Classes(self)
 
-        ctx["lir_scope_manager"] = self.scope_manager
         ctx["lir_module"] = self.module
         ctx["lir_id_alloc"] = self.id_alloc
         ctx["block_manager"] = self.block_manager
@@ -38,12 +35,6 @@ class LIRWalker(Walker):
 
     def _targets(self):
         return (self.statements, self.expressions, self.classes, self)
-
-    def enter_scope(self, node):
-        self.scope_manager.enter_scope()
-
-    def exit_scope(self, node):
-        self.scope_manager.exit_scope()
 
     def lower_stmt(self, node):
         return self.dispatch(node, kind="statement")
@@ -56,7 +47,6 @@ class LIRWalker(Walker):
     def lower_module(self, hirs):
         for hir in hirs:
             if isinstance(hir, FunctionIR):
-                self.scope_manager.add_function(hir.name, hir)
                 self.function_ids[id(hir)] = self.id_alloc.alloc()
 
         for hir in hirs:

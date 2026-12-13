@@ -1,7 +1,7 @@
 from language.types import FunctionRefType, NoneType
 from utils.traversal import v_args
 
-from LIR.lirs import Function, LIRNode
+from LIR.lirs import FunctionLIR, NodeLIR
 
 from .terminator import TerminatorMixin
 from .value import ValueMixin
@@ -12,13 +12,13 @@ from ...nodes import *
 
 
 class CTranspiler(ValueMixin, TerminatorMixin, InstructionMixin):
-    targets = (LIRNode,)
+    targets = (NodeLIR,)
 
     def __init__(self):
         self.root = None
 
     @v_args(childs=True)
-    def visit_Module(self, node, childs):
+    def visit_ModuleLIR(self, node, childs):
         functions = tuple(childs.functions)
 
         if "initializer" in childs:
@@ -28,16 +28,16 @@ class CTranspiler(ValueMixin, TerminatorMixin, InstructionMixin):
         return self.root
 
     @v_args(parent=True)
-    def visit_Argument(self, node, parent):
+    def visit_ArgumentLIR(self, node, parent):
         name = variable_id_to_name(node.id)
 
-        if parent is not None and isinstance(parent.this, Function):
+        if parent is not None and isinstance(parent.this, FunctionLIR):
             return CParam(name=name, type=node.type)
 
         return CVariable(name=name)
 
     @v_args(parent=True, childs=True)
-    def visit_Function(self, node, childs, parent):
+    def visit_FunctionLIR(self, node, childs, parent):
         if isinstance(node.type, FunctionRefType):
             return_type = node.type.return_type
         else:
@@ -58,7 +58,7 @@ class CTranspiler(ValueMixin, TerminatorMixin, InstructionMixin):
         )
 
     @v_args(childs=True)
-    def visit_BasicBlock(self, node, childs):
+    def visit_BasicBlockLIR(self, node, childs):
         # Bare expressions (materialized loads, pure binary ops) have no
         # statement form; their values surface through operand inlining.
         body = tuple(

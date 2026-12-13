@@ -4,30 +4,30 @@ from typing import ClassVar
 from language.types import Type
 from utils.traversal import Child
 
-from .base import LIRNode
-from .block import BasicBlock
-from .values import Argument
+from .base import NodeLIR
+from .block import BasicBlockLIR
+from .values import ArgumentLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Function(LIRNode):
-    __children__: ClassVar[tuple] = ("args", "blocks")
+class FunctionLIR(NodeLIR):
+    __children__ = ("args", "blocks")
 
     id: int
-    args: list[Argument] = dc_field(default_factory=list)
-    blocks: list[BasicBlock] = dc_field(default_factory=list)
+    args: list[ArgumentLIR] = dc_field(default_factory=list)
+    blocks: list[BasicBlockLIR] = dc_field(default_factory=list)
     # Alias of a ``blocks`` member, captured at function-scope entry;
-    # rendered header-only via ``LIRNode._tree_ref_fields``.
-    entry_block: BasicBlock | None = None
+    # rendered header-only via ``NodeLIR._tree_ref_fields``.
+    entry_block: BasicBlockLIR | None = None
     type: Type | None = None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Module(LIRNode):
-    __children__: ClassVar[tuple] = (
+class ModuleLIR(NodeLIR):
+    __children__ = (
         "functions",
         Child("initializer", optional=True),
     )
 
-    functions: list[Function] = dc_field(default_factory=list)
-    initializer: Function | None = None
+    functions: list[FunctionLIR] = dc_field(default_factory=list)
+    initializer: FunctionLIR | None = None

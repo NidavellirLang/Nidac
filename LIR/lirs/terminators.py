@@ -3,33 +3,33 @@ from typing import Any, ClassVar
 
 from utils.traversal import Child
 
-from .instructions import Instruction
-from .values import Value
+from .instructions import InstructionLIR
+from .values import ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Terminator(Instruction):
+class TerminatorLIR(InstructionLIR):
     pass
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Return(Terminator):
-    __children__: ClassVar[tuple] = (Child("value", optional=True),)
+class ReturnLIR(TerminatorLIR):
+    __children__ = (Child("value", optional=True),)
 
-    value: Value
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class Jump(Terminator):
-    # ``target`` aliases a ``Function.blocks`` member; not a child.
-    target: Any  # "BasicBlock"
+    value: ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Branch(Terminator):
-    __children__: ClassVar[tuple] = ("condition",)
+class JumpLIR(TerminatorLIR):
+    # ``target`` aliases a ``FunctionLIR.blocks`` member; not a child.
+    target: Any  # "BasicBlockLIR"
 
-    condition: Value
-    # ``true``/``false`` alias ``Function.blocks`` members; not children.
-    true: Any  # "BasicBlock"
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BranchLIR(TerminatorLIR):
+    __children__ = ("condition",)
+
+    condition: ValueLIR
+    # ``true``/``false`` alias ``FunctionLIR.blocks`` members; not children.
+    true: Any  # "BasicBlockLIR"
     false: Any

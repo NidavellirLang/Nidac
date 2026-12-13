@@ -13,7 +13,6 @@ class Expressions:
     def __init__(self, lowerer):
         self.lowerer = lowerer
         self.block_manager = lowerer.block_manager
-        self.scope_manager = lowerer.scope_manager
         self.id_alloc = lowerer.id_alloc
 
     def visit_IdentifierIR(self, node):
@@ -23,26 +22,26 @@ class Expressions:
         return node.name
 
     def visit_NumberIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
+        return ConstantLIR(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_BooleanIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
+        return ConstantLIR(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_StringLiteralIR(self, node):
-        return Constant(value=node.value, type=node.type, id=self.id_alloc.alloc())
+        return ConstantLIR(value=node.value, type=node.type, id=self.id_alloc.alloc())
 
     def visit_NoneIR(self, node):
-        return Constant(value=None, type=node.type, id=self.id_alloc.alloc())
+        return ConstantLIR(value=None, type=node.type, id=self.id_alloc.alloc())
 
     def visit_FunctionRefIR(self, node):
         return self._make_function_ref(node, self._function_id(node.name), node.type)
 
     def visit_ParameterIR(self, node):
-        arg = Argument(name=node.name, type=node.type, id=self.id_alloc.alloc())
-        alloca = Alloca(id=self.id_alloc.alloc(), type=node.type)
+        arg = ArgumentLIR(name=node.name, type=node.type, id=self.id_alloc.alloc())
+        alloca = AllocaLIR(id=self.id_alloc.alloc(), type=node.type)
 
         self.block_manager.add_instruction(alloca)
-        self.block_manager.add_instruction(Store(pointer=alloca, value=arg))
+        self.block_manager.add_instruction(StoreLIR(pointer=alloca, value=arg))
         self.scope_manager.add(node.name, alloca)
 
         return arg
@@ -55,7 +54,7 @@ class Expressions:
         except KeyError:
             raise NidavellirNameError(f"Variable '{name}' not found") from None
 
-        if isinstance(target, (Function, FunctionIR)):
+        if isinstance(target, (FunctionLIR, FunctionIR)):
             return self._make_function_ref(node, self._function_id(target), target.type)
 
         return target
@@ -70,7 +69,7 @@ class Expressions:
         function = self._function_ref(node, target)
         args = [materialize(self.block_manager, self.id_alloc, arg) for arg in args]
 
-        call = Call(
+        call = CallLIR(
             function=function, args=args, id=self.id_alloc.alloc(), type=node.type
         )
         self.block_manager.add_instruction(call)
@@ -81,7 +80,7 @@ class Expressions:
         args = [self.lowerer.lower_expr(arg) for arg in node.args]
         args = [materialize(self.block_manager, self.id_alloc, arg) for arg in args]
 
-        call = IntrinsicCall(
+        call = IntrinsicCallLIR(
             intrinsic=node.intrinsic,
             args=args,
             id=self.id_alloc.alloc(),
@@ -95,7 +94,7 @@ class Expressions:
         left = self.lowerer.lower_expr(node.left)
         right = self.lowerer.lower_expr(node.right)
 
-        cls = Compare if node.op in _COMPARE_OPS else Binary
+        cls = CompareLIR if node.op in _COMPARE_OPS else BinaryLIR
         operation = cls(
             left=materialize(self.block_manager, self.id_alloc, left),
             op=node.op,
@@ -111,7 +110,7 @@ class Expressions:
         operand = materialize(
             self.block_manager, self.id_alloc, self.lowerer.lower_expr(node.value)
         )
-        operation = Unary(
+        operation = UnaryLIR(
             op=node.op, operand=operand, id=self.id_alloc.alloc(), type=node.type
         )
         self.block_manager.add_instruction(operation)
@@ -119,7 +118,7 @@ class Expressions:
         return operation
 
     def _function_id(self, target):
-        if isinstance(target, Function):
+        if isinstance(target, FunctionLIR):
             return target.id
 
         if isinstance(target, FunctionIR):
@@ -135,21 +134,21 @@ class Expressions:
 
         raise NotImplementedError(type(target))
 
-    def _function_ref(self, node, target) -> Value:
-        if isinstance(target, (Function, FunctionIR)):
+    def _function_ref(self, node, target) -> ValueLIR:
+        if isinstance(target, (FunctionLIR, FunctionIR)):
             return self._make_function_ref(node, self._function_id(target), target.type)
 
         if isinstance(target, str):
             target_type = getattr(node.target, "type", None)
             return self._make_function_ref(node, self._function_id(target), target_type)
 
-        if isinstance(target, Value):
+        if isinstance(target, ValueLIR):
             return materialize(self.block_manager, self.id_alloc, target)
 
         raise NotImplementedError(f"Unsupported call target: {type(target).__name__}")
 
-    def _make_function_ref(self, node, func_id: int, target_type=None) -> FunctionRef:
-        return FunctionRef(
+    def _make_function_ref(self, node, func_id: int, target_type=None) -> FunctionRefLIR:
+        return FunctionRefLIR(
             func_id=func_id,
             type=target_type or node.type,
             id=self.id_alloc.alloc(),

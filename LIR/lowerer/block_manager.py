@@ -9,10 +9,10 @@ class _Frame:
     __slots__ = ("blocks", "current_block", "entry_block", "loop_stack")
 
     def __init__(self):
-        self.blocks: list[BasicBlock] = []
-        self.current_block: BasicBlock = None
-        self.entry_block: BasicBlock = None
-        self.loop_stack: list[tuple[BasicBlock, BasicBlock, BasicBlock]] = []
+        self.blocks: list[BasicBlockLIR] = []
+        self.current_block: BasicBlockLIR = None
+        self.entry_block: BasicBlockLIR = None
+        self.loop_stack: list[tuple[BasicBlockLIR, BasicBlockLIR, BasicBlockLIR]] = []
 
 
 class BlockManager:
@@ -20,12 +20,12 @@ class BlockManager:
         self._frames: list[_Frame] = []
         self.id_alloc = id_alloc
 
-    def create_block(self) -> BasicBlock:
-        block = BasicBlock(id=self.id_alloc.alloc())
+    def create_block(self) -> BasicBlockLIR:
+        block = BasicBlockLIR(id=self.id_alloc.alloc())
         self._frames[-1].blocks.append(block)
         return block
 
-    def begin_function(self) -> BasicBlock:
+    def begin_function(self) -> BasicBlockLIR:
         frame = _Frame()
         self._frames.append(frame)
 
@@ -34,7 +34,7 @@ class BlockManager:
 
         return frame.current_block
 
-    def end_function(self) -> tuple[list[BasicBlock], BasicBlock]:
+    def end_function(self) -> tuple[list[BasicBlockLIR], BasicBlockLIR]:
         frame = self._frames[-1]
 
         if frame.loop_stack:
@@ -42,7 +42,7 @@ class BlockManager:
 
         if frame.current_block is not None:
             self.rreturn(
-                Constant(value=None, type=NoneType(), id=self.id_alloc.alloc())
+                ConstantLIR(value=None, type=NoneType(), id=self.id_alloc.alloc())
             )
 
         self._frames.pop()
@@ -107,22 +107,22 @@ class BlockManager:
         if frame.current_block is None:
             frame.current_block = self.create_block()
 
-    def jump(self, target: Jump):
+    def jump(self, target: JumpLIR):
         frame = self._frames[-1]
         block = self._require_block(frame)
 
-        jmp = Jump(target=target)
+        jmp = JumpLIR(target=target)
 
         block.terminator = jmp
         frame.current_block = None
 
         return jmp
 
-    def rreturn(self, value: Return):
+    def rreturn(self, value: ReturnLIR):
         frame = self._frames[-1]
         block = self._require_block(frame)
 
-        ret = Return(value=value)
+        ret = ReturnLIR(value=value)
 
         block.terminator = ret
         frame.current_block = None
@@ -133,17 +133,17 @@ class BlockManager:
         frame = self._frames[-1]
         block = self._require_block(frame)
 
-        br = Branch(condition=cond, true=true, false=false)
+        br = BranchLIR(condition=cond, true=true, false=false)
 
         block.terminator = br
         frame.current_block = None
 
         return br
 
-    def add_instruction(self, instruction: Instruction):
+    def add_instruction(self, instruction: InstructionLIR):
         self._require_block(self._frames[-1]).instructions.append(instruction)
 
-    def _require_block(self, frame: _Frame) -> BasicBlock:
+    def _require_block(self, frame: _Frame) -> BasicBlockLIR:
         block = frame.current_block
 
         if block is None:

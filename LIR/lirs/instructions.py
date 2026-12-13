@@ -5,89 +5,78 @@ from language.binaryops import BinaryOp, UnaryOp
 from language.intrinsics.keys import IntrinsicDefinition
 from language.types import Type
 
-from .values import Value
+from .values import ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Instruction(Value):
+class InstructionLIR(ValueLIR):
     id: int | None = None
     type: Type | None = None
 
-    @property
-    def produces_value(self) -> bool:
-        return self.id is not None
-
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Alloca(Instruction):
+class AllocaLIR(InstructionLIR):
     pass
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class HeapAlloc(Instruction):
+class HeapAllocLIR(InstructionLIR):
     alloc_type: Type
     zeroed: bool = True
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class HeapFree(Instruction):
-    __children__: ClassVar[tuple] = ("pointer",)
+class LoadLIR(InstructionLIR):
+    __children__ = ("pointer",)
 
-    pointer: Value
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class Load(Instruction):
-    __children__: ClassVar[tuple] = ("pointer",)
-
-    pointer: Value
+    pointer: ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Store(Instruction):
-    __children__: ClassVar[tuple] = ("pointer", "value")
+class StoreLIR(InstructionLIR):
+    __children__ = ("pointer", "value")
 
-    pointer: Value
-    value: Value
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class Call(Instruction):
-    __children__: ClassVar[tuple] = ("function", "args")
-
-    function: Value
-    args: list[Value] = dc_field(default_factory=list)
+    pointer: ValueLIR
+    value: ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class IntrinsicCall(Instruction):
-    __children__: ClassVar[tuple] = ("args",)
+class CallLIR(InstructionLIR):
+    __children__ = ("function", "args")
+
+    function: ValueLIR
+    args: list[ValueLIR] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class IntrinsicCallLIR(InstructionLIR):
+    __children__ = ("args",)
 
     intrinsic: IntrinsicDefinition
-    args: list[Value] = dc_field(default_factory=list)
+    args: list[ValueLIR] = dc_field(default_factory=list)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Unary(Instruction):
-    __children__: ClassVar[tuple] = ("operand",)
+class UnaryLIR(InstructionLIR):
+    __children__ = ("operand",)
 
     op: UnaryOp
-    operand: Value
+    operand: ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Binary(Instruction):
-    __children__: ClassVar[tuple] = ("left", "right")
+class BinaryLIR(InstructionLIR):
+    __children__ = ("left", "right")
 
-    left: Value
+    left: ValueLIR
     op: BinaryOp
-    right: Value
+    right: ValueLIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
-class Compare(Instruction):
-    __children__: ClassVar[tuple] = ("left", "right")
+class CompareLIR(InstructionLIR):
+    __children__ = ("left", "right")
 
-    left: Value
+    left: ValueLIR
     op: BinaryOp
-    right: Value
+    right: ValueLIR

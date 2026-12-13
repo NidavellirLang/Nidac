@@ -13,7 +13,6 @@ class Classes:
         self.lowerer = lowerer
 
         self.block_manager = lowerer.block_manager
-        self.scope_manager = lowerer.scope_manager
         self.id_alloc = lowerer.id_alloc
 
     def _generate_field(self, field):

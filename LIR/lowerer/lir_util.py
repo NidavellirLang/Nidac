@@ -1,12 +1,12 @@
-from ..lirs import Alloca, Load
+from ..lirs import AllocaLIR, LoadLIR
 
 
 def materialize(block_manager, id_alloc, value):
-    """Emit a Load for an Alloca value into the current block."""
-    if not isinstance(value, Alloca):
+    """Emit a LoadLIR for an AllocaLIR value into the current block."""
+    if not isinstance(value, AllocaLIR):
         return value
 
-    load = Load(pointer=value, type=value.type, id=id_alloc.alloc())
+    load = LoadLIR(pointer=value, type=value.type, id=id_alloc.alloc())
     block_manager.add_instruction(load)
 
     return load
