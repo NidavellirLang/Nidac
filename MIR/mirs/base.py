@@ -1,7 +1,38 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field as dc_field
 from utils.tree_utils import TreeReprMixin
+from language.types import Type
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .stmts import FunctionMIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class MIRNode(TreeReprMixin):
     pass
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class StmtMIR(MIRNode):
+    pass
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class ExprMIR(MIRNode):
+    pass
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class ModuleMIR(MIRNode):
+    functions: list[FunctionMIR] = dc_field(default_factory=list)
+    initializer: FunctionMIR | None = None
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class ParamMIR(MIRNode):
+    id: int
+    type: Type
+    default: ExprMIR

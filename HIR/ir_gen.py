@@ -233,8 +233,7 @@ class IRGen(Walker):
 
         methods_ir = [self.gen_stmt(method.ast_node) for method in methods.values()]
         magics_ir = {
-            kind: self.gen_stmt(method.ast_node)
-            for kind, method in lk.magics.items()
+            kind: self.gen_stmt(method.ast_node) for kind, method in lk.magics.items()
         }
 
         return ClassIR(
@@ -285,9 +284,7 @@ class IRGen(Walker):
         name = lk.name
         type = lk.type
 
-        return VariableIR(
-            name=name, type=type, node_id=self.get_id(ast)
-        )
+        return VariableIR(name=name, type=type, node_id=self.get_id(ast))
 
     def gen_IntrinsicCallAST(self, ast):
         lk = self.get_lk(ast)
@@ -333,7 +330,9 @@ class IRGen(Walker):
 
     def gen_BooleanAST(self, ast):
         value = ast.value
-        return BooleanIR(value=value, node_id=self.get_id(ast))
+        lk = self.get_lk(ast)
+        type = lk.type
+        return BooleanIR(value=value, node_id=self.get_id(ast), type=type)
 
     def gen_NoneAST(self, ast):
         return NoneIR(node_id=self.get_id(ast))

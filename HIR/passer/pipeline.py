@@ -3,7 +3,7 @@ from .transforms import *
 
 DEFAULT_PASSES = (
     BinaryOpPasser,
-    CollectMain,
+    # CollectMain,
 )
 
 

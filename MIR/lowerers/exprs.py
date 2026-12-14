@@ -3,64 +3,48 @@ from utils.errors import *
 
 
 class ExprWalker:
-    def visit_NumberIR(self, node):
-        return self.allocs.constant(node.value, node.type)
+    def visit_ParameterIR(self, node):
+        assert node.type is not None
 
-    def visit_StringLiteralIR(self, node):
-        return self.allocs.constant(node.value, node.type)
-
-    def visit_BooleanIR(self, node):
-        return self.allocs.constant(node.value, node.type)
-
-    def visit_VariableIR(self, node):
-        value = self.allocs.load(node.name)
-
-        if isinstance(value, Load):
-            self.emit(value)
-
-        return value
-
-    def visit_CallIR(self, node):
-        function = self.lower_expr(node.target)
-        args = [self.lower_expr(arg) for arg in node.args]
-
-        call = Call(
-            function=function,
-            args=args,
-            type=node.type,
-            id=self.allocs.temp(),
-        )
-        self.emit(call)
-
-        return call
-
-    def visit_IntrinsicCallIR(self, node):
-        args = [self.lower_expr(arg) for arg in node.args]
-
-        call = IntrinsicCall(
-            intrinsic=node.intrinsic,
-            args=args,
-            type=node.type,
-            id=self.allocs.temp(),
-        )
-        self.emit(call)
-
-        return call
+        return ParamMIR(id=node.node_id, type=node.type, default=None)
 
     def visit_BinaryOpIR(self, node):
-        left = self.lower_expr(node.left)
-        right = self.lower_expr(node.right)
+        assert node.type is not None
 
-        return Binary(
-            left=left,
+        return BinaryOpMIR(
+            left=self.lower_expr(node.left),
             op=node.op,
-            right=right,
+            right=self.lower_expr(node.right),
         )
 
-    def visit_UnaryOpIR(self, node):
-        value = self.lower_expr(node.value)
+    def visit_VariableIR(self, node):
+        assert node.type is not None
+        sym = self.get_symbol(node)
+        lookup = sym.lookup
+        assert lookup is not None
 
-        return Unary(
-            op=node.op,
-            value=value,
+        return VariableMIR(target=lookup.node_id, type=node.type)
+
+    def visit_CallIR(self, node):
+        assert node.type is not None
+
+        return CallMIR(
+            callee=self.lower_expr(node.target),
+            args=[self.lower_expr(arg) for arg in node.args],
         )
+
+    # constants
+
+    def constant(self, node):
+        assert node.type is not None
+
+        return ConstantMIR(value=node.value, type=node.type)
+
+    def visit_NumberIR(self, node):
+        return self.constant(node)
+
+    def visit_StringLiteralIR(self, node):
+        return self.constant(node)
+
+    def visit_BooleanIR(self, node):
+        return self.constant(node)

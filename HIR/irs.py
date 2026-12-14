@@ -11,7 +11,7 @@ from utils.traversal import Child
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class IR(TreeReprMixin):
-    __children__: ClassVar[tuple[str | Child, ...]] = ()
+    __children__ = ()
 
     _tree_skip_fields = ("node_id",)
 
