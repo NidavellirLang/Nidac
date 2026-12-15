@@ -9,6 +9,7 @@ from semantic.symbol_types import *
 
 class IRGen(Walker):
     handler_prefix = "gen_"
+    IGNORED = (GlobalAccessAST,)
 
     def __init__(self, asts, ctx):
         super().__init__()
@@ -390,6 +391,9 @@ class IRGen(Walker):
     def gen_stmt(self, ast):
         result = self.gen(ast)
 
+        if type(ast) in self.IGNORED:
+            return None
+
         if isinstance(result, ExprIR):
             return StmtExprIR(
                 expr=result,
@@ -405,7 +409,13 @@ class IRGen(Walker):
         return result
 
     def gen_stmts(self, asts):
-        return [self.gen_stmt(ast) for ast in asts]
+        stmts = []
+        for ast in asts:
+            stmt = self.gen_stmt(ast)
+            if stmt is not None:
+                stmts.append(stmt)
+
+        return stmts
 
     def run(self):
         return self.gen_stmts(self.asts)

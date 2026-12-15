@@ -7,7 +7,7 @@ from semantic.symbol_types import *
 
 
 class ExpressionResolver:
-    IGNORED = (IdentifierSymbol,)
+    IGNORED = (IdentifierSymbol, PassSymbol, GlobalAccessSymbol, IntrinsicVarSymbol)
 
     def NumberSymbol(self, engine, symbol):
         if isinstance(symbol.value, bool):
@@ -250,11 +250,7 @@ class ExpressionResolver:
         if not isinstance(target, (VariableSymbol, FieldAccessSymbol)):
             raise NidavellirNotImplementedError()
 
-        name = (
-            target.name
-            if isinstance(target, VariableSymbol)
-            else target.access.name
-        )
+        name = target.name if isinstance(target, VariableSymbol) else target.access.name
 
         args_type, return_type = self._callee_signature(query, symbol, target)
         self._check_call_arity(symbol, name, args_type)
@@ -285,9 +281,6 @@ class ExpressionResolver:
 
         return result_tv
 
-    def IntrinsicVarSymbol(self, query, symbol):
-        pass
-
     def IntrinsicCallSymbol(self, query, symbol):
         assert isinstance(symbol.target, IntrinsicVarSymbol)
         intrinsic = symbol.target.Intrinsic
@@ -316,9 +309,7 @@ class ExpressionResolver:
         # cached signature is shared with direct calls.
         if member.args and sig.args_type:
             receiver = ClassType(ref=ref)
-            query.add_equality(
-                sig.args_type[0], receiver, line=member.ast_node.line
-            )
+            query.add_equality(sig.args_type[0], receiver, line=member.ast_node.line)
             sig = BoundFunctionRefType(
                 return_type=sig.return_type,
                 args_type=list(sig.args_type[1:]),
@@ -351,9 +342,6 @@ class ExpressionResolver:
             ref.args_type = list(ref.magics[MagicKind.INITIALIZER].args_type)
 
         return ref
-
-    def PassSymbol(self, q, s):
-        pass
 
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)

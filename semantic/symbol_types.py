@@ -212,6 +212,10 @@ class FunctionSymbol(Symbol):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class GlobalAccessSymbol(Symbol):
+    names: list[str] = dc_field(default_factory=list)
+
+
 class ReturnSymbol(Symbol):
     __children__ = (Child("value", optional=True),)
 

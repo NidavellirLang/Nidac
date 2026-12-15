@@ -20,6 +20,7 @@ _MISSING = object()
 class Walker:
     #: Method-name prefix handlers are looked up by, e.g. ``visit_``.
     handler_prefix = "visit_"
+    IGNORED = ()
 
     def __init__(self):
         self._handler_cache = {}
@@ -60,6 +61,9 @@ class Walker:
         handler = self._resolve(type(node))
 
         if handler is None:
+            if type(node) in self.IGNORED:
+                return
+
             raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
 
         if getattr(type(node), "__scope__", False):

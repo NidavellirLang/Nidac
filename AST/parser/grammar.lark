@@ -80,6 +80,8 @@ start: (_NEWLINE | statement)* simple_stmt?
 
 suite: _NEWLINE _INDENT _block _DEDENT
 
+function_suite: _NEWLINE _INDENT global_declare* _block _DEDENT -> suite
+
 _block: statement+
     | statement* simple_stmt
 
@@ -101,8 +103,7 @@ dotted_name: module_name ("." module_name)*
 
 // ============================================================
 
-?simple_stmt: global_declare
-    | expr_stmt
+?simple_stmt: expr_stmt
     | return_stmt
     | break_stmt
     | continue_stmt
@@ -122,7 +123,7 @@ dotted_name: module_name ("." module_name)*
 
 // ------------------------------------------------------------
 
-function_def: "def" [type_spec] func_name "(" [func_args] ")" ":" suite
+function_def: "def" [type_spec] func_name "(" [func_args] ")" ":" function_suite
 
 func_args: typed_name ("," typed_name)* [","]
 
@@ -141,7 +142,7 @@ class_def: "class" class_name ":" suite
 
 // ------------------------------------------------------------
 
-global_declare: "global" var_decl_name ("," var_decl_name)*
+global_declare: "global" var_decl_name ("," var_decl_name)* _NEWLINE
 
 if_stmt: "if" expr ":" suite elif_clause* [else_clause]
 

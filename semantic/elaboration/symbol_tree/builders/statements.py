@@ -30,9 +30,13 @@ class StatementBuilder(BaseBuilder):
 
     def get_parent_assign(self, ast):
         if not isinstance(ast.target, IdentifierAST):
-            return None
+            raise
 
-        return self.symbol_table.lookup_write_name(ast.target.name)
+        name = ast.target.name
+        if self.symbol_table.is_global(name):
+            return self.symbol_table.lookup_assignment_name_global(name)
+
+        return self.symbol_table.lookup_write_name(name)
 
     @v_args(childs=True, derived_data=True)
     def visit_FunctionAST(self, ast, childs=None, derived=None):
@@ -45,6 +49,20 @@ class StatementBuilder(BaseBuilder):
             symbol.returned.append(returned)
 
         return symbol
+
+    def visit_GlobalAccessAST(self, ast):
+        names = []
+        for target in ast.targets:
+            res = self.symbol_table.lookup_assignment_name_global(target.name)
+            if res is None:
+                raise NidavellirNameError(
+                    f"Global variable '{target.name}' not found", ast.line
+                )
+
+            self.symbol_table.define_global_access(target.name)
+            names.append(target.name)
+
+        return self.create(GlobalAccessSymbol, ast, names=names)
 
     def visit_PassAST(self, ast):
         return self.create(PassSymbol, ast)
@@ -140,8 +158,6 @@ class StatementBuilder(BaseBuilder):
             magics=magics,
         )
 
-        self.symbol_table.define_class_in_parent(
-            childs.name.name, node.node_id, symbol
-        )
+        self.symbol_table.define_class_in_parent(childs.name.name, node.node_id, symbol)
 
         return symbol

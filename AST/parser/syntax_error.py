@@ -101,8 +101,14 @@ def to_syntax_error(error, source):
         if display is None:
             return NidavellirSyntaxError("Syntax error", line=line)
 
-        message = f"Unexpected {display}"
-        message += _expected_display(getattr(error, "expected", None) or ())
+        if display == "global":
+            message = (
+                "Global declarations must appear at the beginning of a function body."
+            )
+        else:
+            message = f"Unexpected {display}"
+            message += _expected_display(getattr(error, "expected", None) or ())
+
         return NidavellirSyntaxError(message, line=line)
 
     if hasattr(error, "char"):
@@ -113,8 +119,6 @@ def to_syntax_error(error, source):
             error.column + 1,
         )
 
-        return NidavellirSyntaxError(
-            f"Unexpected character {error.char!r}", line=line
-        )
+        return NidavellirSyntaxError(f"Unexpected character {error.char!r}", line=line)
 
     return NidavellirSyntaxError(f"Syntax error: {error}")

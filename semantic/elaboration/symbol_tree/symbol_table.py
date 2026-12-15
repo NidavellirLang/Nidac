@@ -67,7 +67,7 @@ class SymbolRegistry:
 
 
 class Scope:
-    __slots__ = ("parent", "registry", "scope_type", "escaping_assignments")
+    __slots__ = ("parent", "registry", "scope_type", "global_accesses")
 
     def __init__(self, parent=None, *, scope_type):
         if parent is None and scope_type is not ScopeType.GLOBAL:
@@ -79,6 +79,7 @@ class Scope:
         self.parent = parent
         self.registry = SymbolRegistry()
         self.scope_type = scope_type
+        self.global_accesses = set()
 
     # Analyzer lookups: normal names.
 
@@ -103,6 +104,10 @@ class Scope:
 
     def lookup_assignment_name(self, name):
         """Blind assignment lookup: find the definition, no read/write policy."""
+
+        return self._lookup_name(name, "norm_assignments", outer=True)
+
+    def lookup_assignment_name_global(self, name):
 
         return self._lookup_name(name, "norm_assignments", outer=True)
 
@@ -136,6 +141,12 @@ class Scope:
 
     def lookup_symbol_id(self, symbol_id):
         return self.registry.lookup_symbol_id(symbol_id)
+
+    def define_global_access(self, name):
+        self.global_accesses.add(name)
+
+    def get_globals(self):
+        return self.global_accesses
 
 
 class SymbolTableManager:
@@ -175,7 +186,10 @@ class SymbolTableManager:
     def lookup_assignment_name(self, name):
         return self.current_scope.lookup_assignment_name(name)
 
-    def lookup_read_name(self, name, outer=False):
+    def lookup_assignment_name_global(self, name):
+        return self.current_scope.lookup_assignment_name_global(name)
+
+    def lookup_read_name(self, name, outer=True):
         return self.current_scope.lookup_read_name(name, outer=outer)
 
     def lookup_write_name(self, name, outer=False):
@@ -228,6 +242,15 @@ class SymbolTableManager:
 
     def define_symbol_id(self, symbol_id, symbol):
         return self.global_scope.define_symbol_id(symbol_id, symbol)
+
+    def define_global_access(self, name):
+        return self.current_scope.define_global_access(name)
+
+    def get_current_globals(self):
+        return self.current_scope.get_globals()
+
+    def is_global(self, name):
+        return name in self.current_scope.get_globals()
 
     # Compatibility helpers; remove these once all callers use lookup_symbol_id.
 

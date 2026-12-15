@@ -257,7 +257,7 @@ class ASTTranslator(LarkLoader.Transformer):
 
     def global_declare(self, children):
         return self._create(
-            GlobalDeclareAST, children[0], children[-1], targets=children
+            GlobalAccessAST, children[0], children[-1], targets=children
         )
 
     def call(self, children):
@@ -551,6 +551,12 @@ class ASTTranslator(LarkLoader.Transformer):
         if name is None:
             raise NidavellirSyntaxError(
                 "Function name is missing",
+                self._get_line(children[0]),
+            )
+
+        if not body:
+            raise NidavellirSyntaxError(
+                "Function body is missing",
                 self._get_line(children[0]),
             )
 
