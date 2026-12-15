@@ -3,7 +3,7 @@ from .printer import *
 from .stopwatch import ExecutionTimer
 from .allocators import NodeIdAllocator, RawIdAlloc
 from .traversal import ChildResults, Parent, Traversal, iter_children, v_args, vc_args
-from .walker import Walker
+from .walker import MultiWalker, Walker
 from .classes import instantiate
 
 __all__ = [
@@ -15,6 +15,7 @@ __all__ = [
     "Parent",
     "Traversal",
     "Walker",
+    "MultiWalker",
     "iter_children",
     "v_args",
     "vc_args",

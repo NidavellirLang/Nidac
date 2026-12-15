@@ -4,7 +4,7 @@ from utils.errors import NidavellirFileNotFoundError, NidavellirNotImplementedEr
 from pathlib import Path
 
 from AST import Parser
-from semantic import Visitor
+from semantic import SemanticElaboraton
 from import_systems import ImportSystem
 from type_systems import TypeSystem
 from HIR import IRProcessor
@@ -71,8 +71,8 @@ class Nidac:
         timer.start("Import Systems")
         self.import_systems()
 
-        timer.start("Semantic Analyzer")
-        self.analyze()
+        timer.start("Semantic")
+        self.semantic()
         if SysArgs.stop_after == "semantic":
             return self._print_time(timer)
 
@@ -134,20 +134,20 @@ class Nidac:
         module_scanner = ImportSystem(root_path, self.asts)
         self.imported_modules = module_scanner.ordered_modules
 
-    def analyze(self):
+    def semantic(self):
         if not self.asts:
             self.parse()
 
-        self.visitor = Visitor(self.ctx)
+        self.visitor = SemanticElaboraton(self.ctx)
         self.symbol_table, self.symbol_tree = self.visitor.run(self.asts)
 
-        if SysArgs.dump_ast_after_semantic:
-            print("===== AST (after semantic analysis) =====")
-            print("\n".join(map(str, self.asts)))
+        if SysArgs.dump_symbol_tree:
+            print("===== Symbol Table (Before Type Engine) =====")
+            print("\n".join(map(str, self.symbol_tree)))
 
     def type_def(self):
         if self.symbol_table is None:
-            self.analyze()
+            self.semantic()
 
         TypeSystem(
             self.symbol_tree,

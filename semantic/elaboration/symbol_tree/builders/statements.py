@@ -3,6 +3,7 @@ from language.magics import MagicKind
 from utils.errors import *
 from .base import BaseBuilder
 from ...helpers import *
+from ..scope_types import scope_type_of
 from ....symbol_types import *
 
 
@@ -20,7 +21,9 @@ class StatementBuilder(BaseBuilder):
         return symbol
 
     def on_enter_scope(self, ast):
-        self.symbol_table.enter_scope(node_id=self.get_id(ast))
+        self.symbol_table.enter_scope(
+            scope_type=scope_type_of(ast), node_id=self.get_id(ast)
+        )
 
     def on_exit_scope(self, ast):
         self.symbol_table.exit_scope()
@@ -29,7 +32,7 @@ class StatementBuilder(BaseBuilder):
         if not isinstance(ast.target, IdentifierAST):
             return None
 
-        return self.symbol_table.lookup_assignment_name(ast.target.name)
+        return self.symbol_table.lookup_write_name(ast.target.name)
 
     @v_args(childs=True, derived_data=True)
     def visit_FunctionAST(self, ast, childs=None, derived=None):

@@ -136,17 +136,10 @@ class SysArgsClass:
         )
 
         parser.add_argument(
-            "-dpafs",
-            "--dump-ast-after-semantic",
+            "-dps",
+            "--dump-symbol-tree",
             action="store_true",
-            help="Dump AST after semantic analysis",
-        )
-
-        parser.add_argument(
-            "-dpst",
-            "--dump-sym-tree",
-            action="store_true",
-            help="Dump type engine tree (befor type inference)",
+            help="Dump stmbol tree (befor type inference)",
         )
 
         parser.add_argument(

@@ -1,6 +1,6 @@
 from utils.walker import Walker
 
-from .lowerers import LOWERERS
+from .converters import LOWERERS
 
 
 class MIRLower(*LOWERERS, Walker):

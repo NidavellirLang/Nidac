@@ -60,9 +60,7 @@ class Walker:
         handler = self._resolve(type(node))
 
         if handler is None:
-            raise NidavellirInternalError(
-                f"Unsupported {kind}: {type(node).__name__}"
-            )
+            raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
 
         if getattr(type(node), "__scope__", False):
             self.enter_scope(node)
@@ -73,3 +71,68 @@ class Walker:
                 self.exit_scope(node)
 
         return handler(node)
+
+
+class MultiWalker(Walker):
+    """Walker that runs every matching handler sequentially.
+
+    ``Walker.dispatch`` stops at the first matching handler; this
+    variant resolves all handlers across ``_targets()`` (in target
+    order) and calls each of them, returning the last handler's
+    result. It is meant for side-effecting visitor sets (analyzers,
+    checks) run over a tree, where several visitors may care about
+    the same node type. Handler tuples are cached per node type, so
+    repeat dispatches pay only for the calls themselves. Visitors
+    should be separate targets; merging them into one instance via
+    multiple inheritance collapses to the first MRO match.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._handler_lists = {}
+
+    def _resolve_all(self, node_type):
+        handlers = self._handler_lists.get(node_type, _MISSING)
+
+        if handlers is not _MISSING:
+            return handlers
+
+        name = f"{self.handler_prefix}{node_type.__name__}"
+        collected = []
+
+        for target in self._targets():
+            handler = getattr(target, name, None)
+
+            if handler is not None:
+                collected.append(handler)
+
+        handlers = tuple(collected)
+        self._handler_lists[node_type] = handlers
+
+        return handlers
+
+    def dispatch(self, node, kind="node", optional=False):
+        """Invoke every matching handler in target order."""
+
+        handlers = self._resolve_all(type(node))
+
+        if not handlers:
+            if optional:
+                return
+
+            raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
+
+        if getattr(type(node), "__scope__", False):
+            self.enter_scope(node)
+
+            try:
+                for handler in handlers:
+                    handler(node)
+
+                return
+
+            finally:
+                self.exit_scope(node)
+
+        for handler in handlers:
+            handler(node)

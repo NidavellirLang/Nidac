@@ -14,7 +14,7 @@ from utils.traversal import Child
 from utils.tree_utils import TreeReprMixin, _paint, _YELLOW
 
 if TYPE_CHECKING:
-    from .before_type_engine.symbol_tree.symbol_table import Scope
+    from .elaboration.symbol_tree.symbol_table import Scope
 
 
 class TrackedList(list):
@@ -205,6 +205,8 @@ class FunctionSymbol(Symbol):
     body: list[Symbol] = dc_field(default_factory=list)
     returned: list[Symbol] = dc_field(default_factory=list)
     is_called: bool = False
+    reads: set[int] = dc_field(default_factory=set)
+    writes: set[int] = dc_field(default_factory=set)
 
     scope: Scope = None
 

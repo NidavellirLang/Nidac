@@ -2,6 +2,7 @@ from ...symbol_types import *
 from AST.base import *
 from utils.errors import *
 from utils.hashability import ishashable
+from .scope_types import ScopeType
 
 
 class SymbolRegistry:
@@ -68,14 +69,20 @@ class SymbolRegistry:
 class Scope:
     __slots__ = ("parent", "registry", "scope_type", "escaping_assignments")
 
-    def __init__(self, parent=None, scope_type=None):
+    def __init__(self, parent=None, *, scope_type):
+        if parent is None and scope_type is not ScopeType.GLOBAL:
+            raise NidavellirInternalError("root scope must be GLOBAL")
+
+        if parent is not None and scope_type is ScopeType.GLOBAL:
+            raise NidavellirInternalError("only the root scope can be GLOBAL")
+
         self.parent = parent
         self.registry = SymbolRegistry()
         self.scope_type = scope_type
 
     # Analyzer lookups: normal names.
 
-    def _lookup_name(self, name, category):
+    def _lookup_name(self, name, category, outer=True):
         scope = self
         while scope is not None:
             if not ishashable(name):
@@ -85,12 +92,25 @@ class Scope:
             if symbol is not None:
                 return symbol
 
+            # I do this here to prevent functions from accessing objects
+            # they do not declare global access to.
+            if not outer and scope.scope_type is ScopeType.FUNCTION:
+                return None
+
             scope = scope.parent
 
         return None
 
     def lookup_assignment_name(self, name):
-        return self._lookup_name(name, "norm_assignments")
+        """Blind assignment lookup: find the definition, no read/write policy."""
+
+        return self._lookup_name(name, "norm_assignments", outer=True)
+
+    def lookup_read_name(self, name, outer=False):
+        return self._lookup_name(name, "norm_assignments", outer=outer)
+
+    def lookup_write_name(self, name, outer=False):
+        return self._lookup_name(name, "norm_assignments", outer=outer)
 
     def lookup_func_name(self, name):
         return self._lookup_name(name, "norm_functions")
@@ -122,13 +142,13 @@ class SymbolTableManager:
     __slots__ = ("global_scope", "current_scope", "prescopes")
 
     def __init__(self):
-        self.global_scope = Scope()
+        self.global_scope = Scope(scope_type=ScopeType.GLOBAL)
         self.current_scope = self.global_scope
         # Scopes opened by a pre-pass (e.g. function registration), keyed by
         # node_id so the real traversal can re-enter the very same scope.
         self.prescopes = {}
 
-    def enter_scope(self, scope_type=None, node_id=None):
+    def enter_scope(self, scope_type, node_id=None):
         if node_id is not None and node_id in self.prescopes:
             scope = self.prescopes.pop(node_id)
             scope.parent = self.current_scope
@@ -154,6 +174,12 @@ class SymbolTableManager:
 
     def lookup_assignment_name(self, name):
         return self.current_scope.lookup_assignment_name(name)
+
+    def lookup_read_name(self, name, outer=False):
+        return self.current_scope.lookup_read_name(name, outer=outer)
+
+    def lookup_write_name(self, name, outer=False):
+        return self.current_scope.lookup_write_name(name, outer=outer)
 
     def lookup_func_name(self, name):
         return self.current_scope.lookup_func_name(name)
@@ -205,7 +231,7 @@ class SymbolTableManager:
 
     # Compatibility helpers; remove these once all callers use lookup_symbol_id.
 
-    def lookup_assignment_id(self, symbol_id):
+    def lookup_assignment_name_id(self, symbol_id):
         symbol = self.lookup_symbol_id(symbol_id)
         return symbol if isinstance(symbol, AssignSymbol) else None
 
