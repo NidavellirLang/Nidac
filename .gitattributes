@@ -1,1 +1,2 @@
 nidac/nida_ast/parser/standalone_parser.py linguist-generated=true
+docs/**/*.md diff=markdown
