@@ -86,6 +86,13 @@ class ContinueIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
+class DeclareOnlyIR(StmtIR):
+    __children__ = ("target",)
+
+    target: IdentifierIR
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
 class DeclareIR(StmtIR):
     __children__ = ("value", "target")
 
@@ -94,10 +101,11 @@ class DeclareIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
-class DeclareOnlyIR(StmtIR):
-    __children__ = ("target",)
+class GlobalDeclareIR(StmtIR):
+    __children__ = ("value", "target")
 
     target: IdentifierIR
+    value: ExprIR
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
@@ -109,6 +117,14 @@ class AssignIR(StmtIR):
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
+class GlobalAssignIR(StmtIR):
+    __children__ = ("value", "target")
+
+    target: VariableIR
+    value: ExprIR
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
 class FunctionIR(StmtIR):
     __scope__ = True
     __children__ = ("args", "body", "decorators")
@@ -116,6 +132,7 @@ class FunctionIR(StmtIR):
     name: IdentifierIR
     args: list[AssignIR] = dc_field(default_factory=list)
     body: list[StmtIR] = dc_field(default_factory=list)
+    captures: list[int] = dc_field(default_factory=list)
     is_main_func: bool = False
     is_static: bool = False
     ast_name: str = None

@@ -3,7 +3,10 @@
 ## Active Work
 
 New HIR passer architecture (HIR → MIR → LIR) with bound method lowering, class
-lowering, and callable reference support.
+lowering, callable reference support, and a fresh MIR layer. MIR is a
+pass-transformed tree (see NEP-0000 / NEP-0002): HIR is converted to a
+high-level MIR representation, passes resolve classes/bound methods/globals,
+and a final check verifies no high-level constructs survive.
 
 ## Current IR
 
@@ -12,13 +15,22 @@ lowering, and callable reference support.
   field-based function-pointer calls.
 - `BoundMethodIR` / `BoundCallIR` represent callable values and their calls.
 - `FunctionRefIR` carries a function pointer value.
-- `ClassLowering` lowers classes, methods, `self` binding, and call targets.
-- `BoundMethods` lowers callable references into a single generic
-  `{ self, fn }` struct plus one initializer function.
+- `GlobalDeclareIR` / `GlobalAssignIR` (and `DeclareIR`/`AssignIR`) keep the
+  global-vs-local distinction in HIR; the `global` directive itself lives on
+  `FunctionAST.globals`, not as an executable node.
 - `CollectMain` gathers top-level statements into `main`.
 - Default pipeline: `ClassLowering → BoundMethods → CollectMain`.
 - `IRTransform.targets` allows a pass to visit only selected IR types.
 - `PassManager` injects the per-run `ctx` into each transform.
+- MIR (new): conversion from HIR, then `MIR/passer/` passes —
+  class lowering, bound-call lowering, global resolution, module
+  assembly, final whitelist check. Three line families: Expr, Stmt,
+  and unavailable output (side-effect-only).
+- Semantic phase 2 (effects) runs on the bound symbol tree:
+  `FunctionSymbol.captures: list[int]` records captured definition
+  ids in order; `DeclareSymbol.captured` marks escaping bindings.
+  Scopes track `declared_globals` and `captured` name sets
+  separately — global reads never cast the main object.
 
 ## Working Features
 
@@ -40,6 +52,11 @@ lowering, and callable reference support.
 - Recursive function type inference (parameter seeding from literal call sites,
   provisional return types, cycle guards in Auto Type Def).
 - Correct `if` block ordering in LIR (then → false → merge).
+- Global read/write policy (NEP-0001): reads allowed without declaration,
+  rebinding requires `global`, object mutation via field/index/method call does
+  not require it. Nested captures are marked, not cast to globals.
+- Traversal optimizations: per-type dispatch/scope caches, lazy collection,
+  dead-code removal (traversal cumtime −~20% on a full pipeline).
 
 ## Known Limitations
 
@@ -48,7 +65,14 @@ lowering, and callable reference support.
 - `len` / `ord` are not registered intrinsics yet, although the runtime
   provides `Nida_str_len` / `Nida_str_ord` / `Nida_str_ord0`.
 - Callable values in arbitrary expression positions (e.g. passed as arguments)
-  are not supported; lowering covers assignments and returns.
+  are supported only where bound lowering reaches; indirect-call capture
+  handling is still conservative.
+- `FunctionSymbol.scope` is still `None` — traversal scopes are not bound
+  back to symbols yet (prescopes carry the live records).
+- Globals have no module-level storage yet: `ModuleMIR` carries no global
+  slots, and LIR/CAST have no file-scope variable representation.
+- Separate compilation/linking is unresolved: numeric ids restart per
+  compile, so unlinked artifacts need symbolic renaming first.
 
 ## Runtime
 
@@ -60,11 +84,21 @@ lowering, and callable reference support.
 
 ## Next Steps
 
+- Write the MIR passes (`MIR/passer/`):
+  - class lowering (layout, field access ids, constructor synthesis),
+  - bound-method lowering (box + unpack, hidden capture args),
+  - global resolution (module slots, rebinding vs object mutation),
+  - module assembly (`ModuleMIR` from the converted tree),
+  - final whitelist check (no high-level constructs survive into LIR).
+- Implement globals in the MIR layer end to end: module-level slots in
+  `ModuleMIR`, `GlobalDeclare`/`GlobalAssign` lowering to slot writes,
+  LIR file-scope representation, CAST `CVariableDecl` at file scope.
 - Implement index access end to end.
 - Wire `len` / `ord` intrinsics to the new string representation.
 - Extend callable-value lowering to argument positions.
 - Add scope/lifetime analysis to decide when bound-method structs and class
-  instances can stay on the stack or be captured.
+  instances can stay on the stack or be captured (escape analysis consumes
+  `captures` + `captured` marks).
 - Move object-model/runtime lowering out of the HIR passes into LIR:
   `ClassLowering` (class -> struct/init), `BoundMethods` (`{self, fn}`
   struct), `BinaryOpPasser` (string ops -> runtime calls), `IndexPasser`

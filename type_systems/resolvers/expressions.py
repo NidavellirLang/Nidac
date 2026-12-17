@@ -343,6 +343,12 @@ class ExpressionResolver:
 
         return ref
 
+    def GlobalDeclareSymbol(self, q, s):
+        return self.DeclareSymbol(q, s)
+
+    def GlobalAssignSymbol(self, q, s):
+        return self.AssignSymbol(q, s)
+
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)
         if sym_type in self.IGNORED:

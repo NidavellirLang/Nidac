@@ -1,9 +1,9 @@
 from AST.base import *
 from utils.errors import *
 
-from ...symbol_types import *
-from ..helpers import v_args
-from ..symbol_tree.builders.base import BaseBuilder
+from ....symbol_types import *
+from ...helpers import v_args
+from ...symbol_tree.builders.base import BaseBuilder
 
 
 class BindingAnalyzer(BaseBuilder):

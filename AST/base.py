@@ -177,6 +177,8 @@ class FunctionAST(StmtAST):
     args: list
     body: list
     type: TypeAST | None = None
+
+    globals: list = field(default_factory=list)
     decorators: list = field(default_factory=list)
 
 

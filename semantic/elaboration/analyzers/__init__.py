@@ -1,5 +1,3 @@
-from .binding import BindingAnalyzer
-
-AST_BOTTOM_UP_ANALYZERS = (BindingAnalyzer,)
-
-SYMBOL_WALK_ANALYZERS = ()
+from .pre_analyzers import PRE_ANALYZERS
+from .traversal_analyzers import TRAVERSAL_ANALYZERS
+from .post_analyzers import POST_ANALYZERS

@@ -560,14 +560,23 @@ class ASTTranslator(LarkLoader.Transformer):
                 self._get_line(children[0]),
             )
 
+        globals = []
+        clean_body = []
+        for node in body:
+            if isinstance(node, GlobalAccessAST):
+                globals.append(node)
+            else:
+                clean_body.append(node)
+
         return self._create(
             FunctionAST,
             start=return_type or name,
             end=body[-1],
             name=name,
-            body=body,
+            body=clean_body,
             args=args,
             type=return_type,
+            globals=globals,
         )
 
     def attr_access(self, children):

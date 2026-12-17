@@ -67,7 +67,7 @@ class SymbolRegistry:
 
 
 class Scope:
-    __slots__ = ("parent", "registry", "scope_type", "global_accesses")
+    __slots__ = ("parent", "registry", "scope_type", "declared_globals", "captured")
 
     def __init__(self, parent=None, *, scope_type):
         if parent is None and scope_type is not ScopeType.GLOBAL:
@@ -79,7 +79,9 @@ class Scope:
         self.parent = parent
         self.registry = SymbolRegistry()
         self.scope_type = scope_type
-        self.global_accesses = set()
+
+        self.declared_globals = set()
+        self.captured = set()
 
     # Analyzer lookups: normal names.
 
@@ -142,11 +144,17 @@ class Scope:
     def lookup_symbol_id(self, symbol_id):
         return self.registry.lookup_symbol_id(symbol_id)
 
-    def define_global_access(self, name):
-        self.global_accesses.add(name)
+    def declare_global(self, name):
+        self.declared_globals.add(name)
 
-    def get_globals(self):
-        return self.global_accesses
+    def capture(self, name):
+        self.captured.add(name)
+
+    def is_captured(self, name):
+        return name in self.captured
+
+    def declares_global(self, name):
+        return name in self.declared_globals
 
 
 class SymbolTableManager:
@@ -187,7 +195,7 @@ class SymbolTableManager:
         return self.current_scope.lookup_assignment_name(name)
 
     def lookup_assignment_name_global(self, name):
-        return self.current_scope.lookup_assignment_name_global(name)
+        return self.global_scope.lookup_assignment_name_global(name)
 
     def lookup_read_name(self, name, outer=True):
         return self.current_scope.lookup_read_name(name, outer=outer)
@@ -243,14 +251,38 @@ class SymbolTableManager:
     def define_symbol_id(self, symbol_id, symbol):
         return self.global_scope.define_symbol_id(symbol_id, symbol)
 
-    def define_global_access(self, name):
-        return self.current_scope.define_global_access(name)
+    def add_global_effect(self, name):
+        # Kept for compatibility: records a declared global in the
+        # current scope and the module scope.
+        if self.current_scope is self.global_scope:
+            raise NidavellirInternalError("add_global_effect called in global scope")
 
-    def get_current_globals(self):
-        return self.current_scope.get_globals()
+        self.current_scope.declare_global(name)
+        self.global_scope.declare_global(name)
 
-    def is_global(self, name):
-        return name in self.current_scope.get_globals()
+    def declare_global(self, name):
+        if self.current_scope is self.global_scope:
+            raise NidavellirInternalError("declare_global called in global scope")
+
+        self.current_scope.declare_global(name)
+
+    def capture(self, name):
+        self.current_scope.capture(name)
+
+    def declares_global(self, name):
+        return self.current_scope.declares_global(name)
+
+    def is_captured(self, name):
+        return self.current_scope.is_captured(name)
+
+    def has_global_reference(self, name):
+        return self.current_scope.declares_global(name)
+
+    def has_global_access(self, name):
+        return name in self.global_scope.declared_globals
+
+    def has_global_scope(self):
+        return self.current_scope is self.global_scope
 
     # Compatibility helpers; remove these once all callers use lookup_symbol_id.
 

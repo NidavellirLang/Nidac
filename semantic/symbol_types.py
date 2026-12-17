@@ -179,6 +179,25 @@ class DeclareSymbol(Symbol):
 
     target: IdentifierSymbol
     value: Symbol | None
+    captured: bool = False
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class GlobalAssignSymbol(Symbol):
+    __children__ = ("target", "value")
+
+    target: VariableSymbol
+    value: Symbol
+
+    declared: DeclareSymbol
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class GlobalDeclareSymbol(Symbol):
+    __children__ = ("target", Child("value", optional=True))
+
+    target: IdentifierSymbol
+    value: Symbol | None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -205,8 +224,7 @@ class FunctionSymbol(Symbol):
     body: list[Symbol] = dc_field(default_factory=list)
     returned: list[Symbol] = dc_field(default_factory=list)
     is_called: bool = False
-    reads: set[int] = dc_field(default_factory=set)
-    writes: set[int] = dc_field(default_factory=set)
+    captures: list[int] = dc_field(default_factory=list)
 
     scope: Scope = None
 

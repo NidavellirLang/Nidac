@@ -11,15 +11,6 @@ class StatementBuilder(BaseBuilder):
     namespace = BaseBuilder
     targets = (StmtAST,)
 
-    def register_function(self, ast):
-        if (symbol := self.symbol_table.lookup_symbol_id(self.get_id(ast))) is not None:
-            return symbol
-
-        symbol = self.create(FunctionSymbol, ast, type=ast.type, name=None)
-        self.symbol_table.define_func_name(ast.name.name, symbol)
-
-        return symbol
-
     def on_enter_scope(self, ast):
         self.symbol_table.enter_scope(
             scope_type=scope_type_of(ast), node_id=self.get_id(ast)
@@ -33,7 +24,10 @@ class StatementBuilder(BaseBuilder):
             raise
 
         name = ast.target.name
-        if self.symbol_table.is_global(name):
+        if (
+            self.symbol_table.has_global_reference(name)
+            and not self.symbol_table.has_global_scope()
+        ):
             return self.symbol_table.lookup_assignment_name_global(name)
 
         return self.symbol_table.lookup_write_name(name)
@@ -48,7 +42,32 @@ class StatementBuilder(BaseBuilder):
         for returned in derived.returned:
             symbol.returned.append(returned)
 
+        self._apply_captures(symbol)
+
         return symbol
+
+    def _apply_captures(self, fn_symbol):
+        """Stamp pre-walk captures onto this function's declarations.
+
+        Called from ``visit_FunctionAST`` after the body is built.
+        By then the prescope has been popped, but the scope object
+        itself is still the current traversal scope for this
+        function (exit happens after the handler returns, via the
+        traversal's scope bracket). The capturing function's own
+        record is filled from the analyzer's collected captures.
+        """
+
+        scope = self.symbol_table.current_scope
+
+        if scope is not None and scope is not self.symbol_table.global_scope:
+            for stmt in fn_symbol.body:
+                if isinstance(stmt, DeclareSymbol) and scope.is_captured(stmt.target.name):
+                    stmt.captured = True
+
+        analyzer = self.ctx.get("capture_analyzer")
+
+        if analyzer is not None:
+            analyzer.apply_captures(fn_symbol)
 
     def visit_GlobalAccessAST(self, ast):
         names = []
@@ -59,7 +78,7 @@ class StatementBuilder(BaseBuilder):
                     f"Global variable '{target.name}' not found", ast.line
                 )
 
-            self.symbol_table.define_global_access(target.name)
+            self.symbol_table.declare_global(target.name)
             names.append(target.name)
 
         return self.create(GlobalAccessSymbol, ast, names=names)
@@ -81,26 +100,36 @@ class StatementBuilder(BaseBuilder):
         self.symbol_table.define_assignment_name(name, symbol)
         return symbol
 
+    def _create_assignment(self, node, childs, parent_assign):
+        if parent_assign is not None:
+            symbol_type = (
+                GlobalAssignSymbol
+                if isinstance(parent_assign, GlobalDeclareSymbol)
+                else AssignSymbol
+            )
+            return self.create(symbol_type, node, declared=parent_assign, **childs)
+
+        name = node.target.name
+
+        if self.symbol_table.has_global_access(name):
+            if not self.symbol_table.has_global_scope():
+                raise NidavellirSemanticError(
+                    f"Global variable '{name}' not found", node.line
+                )
+            return self.create(GlobalDeclareSymbol, node, **childs)
+
+        return self.create(DeclareSymbol, node, **childs)
+
     @v_args(childs=True)
     def visit_AssignAST(self, node, childs=None):
         if isinstance(node.target, FieldAccessAST):
-            symbol = self.create(AssignSymbol, node, declared=None, **childs)
-            return symbol
+            return self.create(AssignSymbol, node, declared=None, **childs)
 
         declared = self.get_parent_assign(node)
-
-        declared_type = declared.type if declared is not None else node.type
+        symbol = self._create_assignment(node, childs, declared)
 
         if declared is None:
-            symbol = self.create(DeclareSymbol, node, type=declared_type, **childs)
-            self.symbol_table.define_assignment_name(
-                node.target.name,
-                symbol,
-            )
-        else:
-            symbol = self.create(
-                AssignSymbol, node, type=declared_type, declared=declared, **childs
-            )
+            self.symbol_table.define_assignment_name(node.target.name, symbol)
 
         return symbol
 

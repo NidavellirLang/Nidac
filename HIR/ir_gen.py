@@ -129,11 +129,25 @@ class IRGen(Walker):
                 value=value,
                 node_id=self.get_id(ast),
             )
+        elif isinstance(lk, GlobalDeclareSymbol):
+            return GlobalDeclareIR(
+                target=target,
+                type=lk.type,
+                value=value,
+                node_id=self.get_id(ast),
+            )
         elif isinstance(lk, AssignSymbol):
             if isinstance(target, IdentifierIR):
                 target = VariableIR(name=target.name)
 
             return AssignIR(
+                target=target,
+                value=value,
+                type=lk.type,
+                node_id=self.get_id(ast),
+            )
+        elif isinstance(lk, GlobalAssignSymbol):
+            return GlobalAssignIR(
                 target=target,
                 value=value,
                 type=lk.type,
@@ -165,9 +179,7 @@ class IRGen(Walker):
         name = lk.name.name
         type = lk.type
 
-        # is_called = lk.is_called
-        # if not is_called:
-        #     return EliminatedIR()
+        captures = lk.captures
 
         args = self._gen_func_args(ast.args)
 
@@ -177,6 +189,7 @@ class IRGen(Walker):
             name=name,
             args=args,
             body=body,
+            captures=captures,
             ast_name=ast.name,
             type=type,
             node_id=self.get_id(ast),

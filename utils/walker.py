@@ -115,6 +115,9 @@ class MultiWalker(Walker):
 
         return handlers
 
+    def on_dispatch_end(self, node, kind="node", optional=False):
+        """Hook run after all handlers for ``node`` have run; no-op by default."""
+
     def dispatch(self, node, kind="node", optional=False):
         """Invoke every matching handler in target order."""
 
@@ -122,6 +125,7 @@ class MultiWalker(Walker):
 
         if not handlers:
             if optional:
+                self.on_dispatch_end(node, kind=kind, optional=optional)
                 return
 
             raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
@@ -133,10 +137,14 @@ class MultiWalker(Walker):
                 for handler in handlers:
                     handler(node)
 
-                return
+                self.on_dispatch_end(node, kind=kind, optional=optional)
 
             finally:
                 self.exit_scope(node)
 
+            return
+
         for handler in handlers:
             handler(node)
+
+        self.on_dispatch_end(node, kind=kind, optional=optional)
