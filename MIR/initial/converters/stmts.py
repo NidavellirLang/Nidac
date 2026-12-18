@@ -1,4 +1,4 @@
-from ..mirs import *
+from ...mirs import *
 from language.types import Type
 from utils.errors import *
 

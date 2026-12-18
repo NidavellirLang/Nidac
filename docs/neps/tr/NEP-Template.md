@@ -8,7 +8,7 @@
   <!-- Taslak / Kabul Edildi / Reddedildi / Geri Çekildi / Ertelendi / Yerine Yenisi Geçti -->
 - **Tür:** Mimari / Dil Standardı / Süreç
 - **Oluşturulma:** YYYY-AA-GG
-- **Karar Tarihi:** Belirtilmemiş
+- **Karar Tarihi:** Belirtilmemiş | Belirlenmedi | YYYY-AA-GG
 - **İlgili NEP'ler:** Yok
 
 ## Özet
@@ -61,4 +61,4 @@ Geriye dönük uyumluluk gereksinimleri nelerdir?
 
 ## Referanslar
 
-İlgili kaynaklar, teknik belgeler ve diğer NEP'ler.
+İlgili kaynaklar, teknik belgeler ve diğer NEP'ler veya None.

@@ -1,9 +1,9 @@
 from utils.walker import Walker
 
-from .converters import LOWERERS
+from .converters import CONVERTERS
 
 
-class MIRLower(*LOWERERS, Walker):
+class MIRConverter(*CONVERTERS, Walker):
     """Recursive-descent HIR -> MIR conversion.
 
     Conversion handlers return MIR nodes; the walk just generates the

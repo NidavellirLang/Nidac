@@ -1,4 +1,4 @@
-from ..mirs import *
+from ...mirs import *
 from utils.errors import *
 
 

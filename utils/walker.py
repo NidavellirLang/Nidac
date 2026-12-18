@@ -55,13 +55,17 @@ class Walker:
     def exit_scope(self, node):
         """Hook run after a scoped node's handler; no-op by default."""
 
-    def dispatch(self, node, kind="node"):
+    def on_dispatch_end(self, node, kind="node", optional=False):
+        """Hook run after all handlers for ``node`` have run; no-op by default."""
+
+    def dispatch(self, node, kind="node", optional=False):
         """Invoke the handler for ``node``'s type, recursing via handler code."""
 
         handler = self._resolve(type(node))
 
         if handler is None:
-            if type(node) in self.IGNORED:
+            if optional or type(node) in self.IGNORED:
+                self.on_dispatch_end(node, kind, optional)
                 return
 
             raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
@@ -70,11 +74,15 @@ class Walker:
             self.enter_scope(node)
 
             try:
-                return handler(node)
+                res = handler(node)
+                self.on_dispatch_end(node, kind, optional)
+                return res
             finally:
                 self.exit_scope(node)
 
-        return handler(node)
+        res = handler(node)
+        self.on_dispatch_end(node, kind, optional)
+        return res
 
 
 class MultiWalker(Walker):

@@ -7,7 +7,7 @@
   <!-- Draft / Accepted / Rejected / Withdrawn / Deferred / Superseded -->
 - **Type:** Architecture / Language Standard / Process
 - **Created:** YYYY-MM-DD
-- **Decision Date:** Not specified
+- **Decision Date**: Not Specified | Undetermined | YYYY-MM-DD
 - **Related NEPs:** None
 
 ## Abstract
@@ -62,4 +62,4 @@ Describe the current implementation status of the proposal and the remaining wor
 
 ## References
 
-Related resources, technical documents, and other NEPs.
+Related resources, technical documents, and other NEPs or None.
