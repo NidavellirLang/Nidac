@@ -9,7 +9,8 @@ class GlobalEffectAnalayzer:
     analyzer never queries it to decide whether a name exists. The
     walker owns child iteration; handlers only record events:
 
-    * module-level definitions into ``_defined_globals``;
+    * module-level definitions into ``_module_defs`` (a top-level
+      assignment is a module definition, not a global declaration);
     * each function's local names (args + declare/assign targets);
     * variable reads whose name is not a local of any enclosing
       function, i.e. potential global reads.
@@ -23,14 +24,16 @@ class GlobalEffectAnalayzer:
     def __init__(self, ctx):
         self.ctx = ctx
         self.symbol_table = None
-        self._defined_globals = set()
+        self._module_defs = set()
+        self._declared = set()
         self._reads = set()
         self._declarations = []
         self._frames = []
 
     def on_start(self):
         self.symbol_table = self.ctx["symbol_table"]
-        self._defined_globals = set()
+        self._module_defs = set()
+        self._declared = set()
         self._reads = set()
         self._declarations = []
         self._frames = []
@@ -40,14 +43,14 @@ class GlobalEffectAnalayzer:
     def visit_StorageDeclarationAST(self, node):
         if isinstance(node.target, IdentifierAST):
             if not self._frames:
-                self._defined_globals.add(node.target.name)
+                self._module_defs.add(node.target.name)
             else:
                 self._add_local(node.target.name)
 
     def visit_AssignAST(self, node):
         if isinstance(node.target, IdentifierAST):
             if not self._frames:
-                self._defined_globals.add(node.target.name)
+                self._module_defs.add(node.target.name)
             else:
                 self._add_local(node.target.name)
 
@@ -70,6 +73,12 @@ class GlobalEffectAnalayzer:
     # -- reads ----------------------------------------------------------
 
     def visit_VariableAST(self, node):
+        # Only reads inside a function can be external/global reads.
+        # Module-level reads are the module reading its own definitions
+        # and must not mark them as declared globals.
+        if not self._frames:
+            return
+
         if all(node.name not in frame for frame in self._frames):
             self._reads.add(node.name)
 
@@ -93,11 +102,13 @@ class GlobalEffectAnalayzer:
                 )
 
             for target in glob.targets:
-                if target.name not in self._defined_globals:
+                if target.name not in self._module_defs:
                     raise NidavellirNameError(
                         f"Global variable '{target.name}' not found",
                         glob.line,
                     )
+
+                self._declared.add(target.name)
 
     def finalize(self):
         table = self.symbol_table
@@ -113,5 +124,5 @@ class GlobalEffectAnalayzer:
                     table.global_scope.declare_global(target.name)
 
         for name in sorted(self._reads):
-            if name in self._defined_globals:
+            if name in self._module_defs:
                 table.global_scope.declare_global(name)

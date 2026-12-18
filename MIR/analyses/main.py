@@ -1,7 +1,28 @@
-from utils import Walker, MultiWalker, iter_children
+from dataclasses import fields
 
+from utils import Walker, MultiWalker, iter_children
+from ..result import MIRAnalyzerResult
 from .isolated import ISOLATED_ANALYZERS
 from .shared import SHARED_ANALYZERS
+
+
+def result_merge(results):
+    merged = MIRAnalyzerResult()
+
+    for result in results:
+        for field in fields(merged):
+            value = getattr(result, field.name)
+
+            if value is None:
+                continue
+
+            assert (
+                getattr(merged, field.name) is None
+            ), f"Duplicate result field: {field.name}"
+
+            setattr(merged, field.name, value)
+
+    return merged
 
 
 class SharedWalker(MultiWalker):
@@ -56,11 +77,21 @@ class SharedWalker(MultiWalker):
         for sym in symbols:
             self.dispatch(node=sym, kind="Semantic symbol visitors", optional=True)
 
+        results = []
+
         for target in self.processor_instances:
             finalize = getattr(target, "finalize", None)
 
             if callable(finalize):
-                finalize()
+                r = finalize()
+                if r is not None:
+                    assert isinstance(
+                        r, MIRAnalyzerResult
+                    ), "WalkerContractError, finalize must return MIRAnalyzerResult"
+
+                    results.append(r)
+
+        return result_merge(results)
 
 
 class IsolatedWalk(Walker):
@@ -101,19 +132,19 @@ class IsolatedWalk(Walker):
         if callable(exit_):
             exit_(node)
 
-    def run(self, symbols):
+    def run(self, mirs):
         on_start = getattr(self.processor_instance, "on_start", None)
 
         if callable(on_start):
             on_start()
 
-        for sym in symbols:
-            self.dispatch(node=sym, kind="Semantic symbol visitors", optional=True)
+        for mir in mirs:
+            self.dispatch(node=mir, kind="MIR Analyzer visitors", optional=True)
 
         finalize = getattr(self.processor_instance, "finalize", None)
 
         if callable(finalize):
-            finalize()
+            return finalize()
 
 
 class IsolatedWalker:
@@ -123,8 +154,17 @@ class IsolatedWalker:
         self.isolated_instances = [IsolatedWalk(ctx, cls) for cls in ISOLATED_ANALYZERS]
 
     def run(self, mirs):
+        results = []
         for analyzer in self.isolated_instances:
-            analyzer.run(mirs)
+            r = analyzer.run(mirs)
+            if r is not None:
+                assert isinstance(
+                    r, MIRAnalyzerResult
+                ), "WalkerContractError, finalize must return MIRAnalyzerResult"
+
+                results.append(r)
+
+        return results
 
 
 class AnalyzeWalkers:
@@ -134,6 +174,11 @@ class AnalyzeWalkers:
         self.isolated_walker = IsolatedWalker(ctx)
         self.shared_walker = SharedWalker(ctx)
 
+    def isolated(self, mirs):
+        result = self.isolated_walker.run(mirs)
+        return result_merge(result)
+
     def run(self, mirs):
-        self.isolated_walker.run(mirs)
+        result = self.isolated(mirs)
         self.shared_walker.run(mirs)
+        return result

@@ -20,6 +20,17 @@ class StmtWalker:
             target=node.node_id, type=node.type, value=self.lower_expr(node.value)
         )
 
+    def visit_GlobalDeclareIR(self, node):
+        return GlobalDeclareMIR(
+            target=node.node_id, type=node.type, value=self.lower_expr(node.value)
+        )
+
+    def visit_GlobalAssignIR(self, node):
+        sym = self.get_symbol(node)
+        lookup = sym.declared
+        assert lookup is not None
+        return GlobalAssignMIR(target=lookup.node_id, value=self.lower_expr(node.value))
+
     def visit_AssignIR(self, node):
         sym = self.get_symbol(node)
         lookup = sym.declared

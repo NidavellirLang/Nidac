@@ -1,4 +1,6 @@
 from dataclasses import dataclass, field as dc_field
+from typing import ClassVar
+
 from language.binaryops import BinaryOp
 from language.types import Type
 from language.intrinsics.keys import IntrinsicDefinition
@@ -7,18 +9,24 @@ from .base import MIRNode, ExprMIR
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class CallMIR(ExprMIR):
+    __children__ = ("callee", "args")
+
     callee: ExprMIR
     args: list[ExprMIR] = dc_field(default_factory=list)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class IntrinsicCallMIR(ExprMIR):
+    __children__ = ("args",)
+
     intrinsic: IntrinsicDefinition
     args: list[ExprMIR] = dc_field(default_factory=list)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class BinaryOpMIR(ExprMIR):
+    __children__ = ("left", "right")
+
     left: ExprMIR
     op: BinaryOp
     right: ExprMIR

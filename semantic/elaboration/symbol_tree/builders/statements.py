@@ -61,7 +61,9 @@ class StatementBuilder(BaseBuilder):
 
         if scope is not None and scope is not self.symbol_table.global_scope:
             for stmt in fn_symbol.body:
-                if isinstance(stmt, DeclareSymbol) and scope.is_captured(stmt.target.name):
+                if isinstance(stmt, DeclareSymbol) and scope.is_captured(
+                    stmt.target.name
+                ):
                     stmt.captured = True
 
         analyzer = self.ctx.get("capture_analyzer")
@@ -116,7 +118,11 @@ class StatementBuilder(BaseBuilder):
                 raise NidavellirSemanticError(
                     f"Global variable '{name}' not found", node.line
                 )
-            return self.create(GlobalDeclareSymbol, node, **childs)
+            # Only an explicit `global` declaration in this function
+            # turns a top-level assignment into a global declare.
+            # The name must be declared in the current function scope.
+            if self.symbol_table.declares_global(name):
+                return self.create(GlobalDeclareSymbol, node, **childs)
 
         return self.create(DeclareSymbol, node, **childs)
 

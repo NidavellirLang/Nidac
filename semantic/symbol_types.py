@@ -234,6 +234,7 @@ class GlobalAccessSymbol(Symbol):
     names: list[str] = dc_field(default_factory=list)
 
 
+@dataclass(slots=True, repr=False, kw_only=True)
 class ReturnSymbol(Symbol):
     __children__ = (Child("value", optional=True),)
 

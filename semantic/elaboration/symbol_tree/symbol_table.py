@@ -230,7 +230,10 @@ class SymbolTableManager:
         return symbol
 
     def define_func_name(self, name, symbol):
-        self.current_scope.define_func(name, symbol)
+        # A function name is visible at most one scope up from where
+        # it is defined — the enclosing scope, falling back to global.
+        parent = self.current_scope.parent or self.global_scope
+        parent.define_func(name, symbol)
 
     def define_class(self, name, symbol_id, symbol):
         self.current_scope.define_class(name, symbol)
