@@ -1,6 +1,6 @@
 from utils.tree_utils import TreeReprMixin
 from dataclasses import dataclass, field as dc_field
-from .states import EscapeState
+from language.states.escape import EscapeState
 
 from typing import Mapping
 

@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field as dc_field
 from utils.tree_utils import TreeReprMixin
-from ...states import EscapeState
+from language.states.escape import EscapeState
 
 
 @dataclass(slots=True, repr=False)
@@ -9,20 +9,30 @@ class Frame(TreeReprMixin):
     locals: dict[int, EscapeState] = dc_field(default_factory=dict)
     returned: set[int] = dc_field(default_factory=set)
 
-    def Escape(self, id):
-        self.set(id, EscapeState.ESCAPES)
+    def update(self, value_id: int, state: EscapeState) -> bool:
+        current = self.get(value_id)
+        merged = EscapeState.merge(current, state)
 
-    def NoEscape(self, id):
-        self.set(id, EscapeState.NO_ESCAPE)
+        if merged is current:
+            return False
 
-    def Unknown(self, id):
-        self.set(id, EscapeState.UNKNOWN)
+        self.locals[value_id] = merged
+        return True
 
-    def set(self, id, state):
-        self.locals[id] = state
+    def Escape(self, value_id):
+        return self.update(value_id, EscapeState.ESCAPES)
 
-    def get(self, id):
-        return self.locals.get(id, EscapeState.UNKNOWN)
+    def NoEscape(self, value_id):
+        return self.update(value_id, EscapeState.NO_ESCAPE)
+
+    def Unknown(self, value_id):
+        self.locals.setdefault(value_id, EscapeState.UNKNOWN)
+
+    def Risked(self, value_id):
+        return self.update(value_id, EscapeState.RISKED_UNKNOWN)
+
+    def get(self, value_id):
+        return self.locals.get(value_id, EscapeState.UNKNOWN)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -36,15 +46,11 @@ class EscapeEquality:
         left = self.left_frame.get(self.left_id)
         right = self.right_frame.get(self.right_id)
 
-        if left is right:
-            return False
+        merged = EscapeState.merge(left, right)
 
-        if left is EscapeState.UNKNOWN:
-            self.left_frame.set(self.left_id, right)
-            return True
+        changed = False
 
-        if right is EscapeState.UNKNOWN:
-            self.right_frame.set(self.right_id, left)
-            return True
+        changed |= self.left_frame.update(self.left_id, merged)
+        changed |= self.right_frame.update(self.right_id, merged)
 
-        raise AssertionError(f"Conflicting escape states: {left} != {right}")
+        return changed

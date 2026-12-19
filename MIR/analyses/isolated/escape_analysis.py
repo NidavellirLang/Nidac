@@ -1,4 +1,5 @@
 from .escape_keys import Frame, EscapeEquality
+from language.states.escape import EscapeState
 from ...mirs import *
 from ...result import EscapeResult, FrameResult, MIRAnalyzerResult
 
@@ -158,11 +159,28 @@ class EscapeAnalyzer:
         fn = self._resolve_callee(node.callee)
         self._link_args(node.args, fn)
 
+    def _link_intrinsic_args(self, args, escape: EscapeState | dict):
+        for index, arg in enumerate(args):
+            state = (
+                escape.get(index, EscapeState.UNKNOWN)
+                if isinstance(escape, dict)
+                else escape
+            )
+
+            arg_id = self._get_id(arg)
+            if arg_id is not None:
+                self._current_frame.update(arg_id, state)
+
+    def visit_IntrinsicCallMIR(self, node):
+        assert node.intrinsic is not None
+        escape = node.intrinsic.escape
+        self._link_intrinsic_args(node.args, escape)
+
     # ---------------------
     # --- Finalization ---
     # ---------------------
 
-    def finalize(self) -> EscapeResult:
+    def finalize_equality(self):
         changed = True
 
         while changed:
@@ -171,6 +189,16 @@ class EscapeAnalyzer:
             for equality in self._equalities:
                 if equality.process():
                     changed = True
+
+    def finalize_no_escape(self):
+        for frame in self._frames.values():
+            for value_id, state in frame.locals.items():
+                if state is EscapeState.UNKNOWN:
+                    frame.NoEscape(value_id)
+
+    def finalize(self) -> EscapeResult:
+        self.finalize_equality()
+        self.finalize_no_escape()
 
         frames_result = MappingProxyType(
             {

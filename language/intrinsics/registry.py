@@ -1,5 +1,6 @@
 from .keys import IntrinsicDefinition
 from ..types import IntrinsicCallableType, Type
+from ..states.escape import EscapeState
 from .intrinsic_types import ParamsType
 from utils import instantiate
 
@@ -10,23 +11,32 @@ class IntrinsicRegistry:
         self._registry = {}
 
     @staticmethod
-    def _create_definition(name: str, params: ParamsType, return_type: Type):
+    def _create_definition(
+        name: str, params: ParamsType, return_type: Type, escape: dict | EscapeState
+    ):
         return IntrinsicDefinition(
             name=name,
             type=IntrinsicCallableType(
                 params=params,
                 return_type=return_type,
             ),
+            escape=escape,
         )
 
-    def __call__(self, name: str, params: ParamsType, return_type: Type):
+    def __call__(
+        self,
+        name: str,
+        params: ParamsType,
+        return_type: Type,
+        escape: dict | EscapeState,
+    ):
         if name is None or params is None or return_type is None:
             raise ValueError("IntrinsicRegistry requires name, params and return_type")
 
         if name in self._registry:
             raise ValueError(f"Intrinsic '{name}' is already registered")
 
-        definition = self._create_definition(name, params, return_type)
+        definition = self._create_definition(name, params, return_type, escape)
         self._registry[name] = definition
         return definition
 
