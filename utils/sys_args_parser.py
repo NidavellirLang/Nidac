@@ -157,6 +157,13 @@ class SysArgsClass:
         )
 
         parser.add_argument(
+            "-dpmar",
+            "--dump-mir-analysis-result",
+            action="store_true",
+            help="Dump MIR analysis result",
+        )
+
+        parser.add_argument(
             "--dump-cast",
             action="store_true",
             help="Dump CAST",

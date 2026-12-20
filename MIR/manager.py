@@ -1,4 +1,5 @@
 from utils.rewriter import run_passes
+from utils import SysArgs
 
 from .analyses import AnalyzeWalkers
 from .initial.converter import MIRConverter
@@ -15,6 +16,10 @@ class MIRProcessor:
     def run(self, hirs):
         mirs = self.lower.lower_module(hirs)
         result = self.analyzer.run(mirs)
+        if SysArgs.dump_mir_analysis_result:
+            print("===== MIR Analysis Result =====")
+            print(result)
+
         module = run_passes(mirs, self.passes, self.ctx)
 
         return module

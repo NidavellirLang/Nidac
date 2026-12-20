@@ -41,7 +41,13 @@ class LifetimeResult(TreeReprMixin):
     pass
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class DeclareResult(TreeReprMixin):
+    required_declarations: frozenset[int]
+
+
 @dataclass(slots=True, repr=False)
 class MIRAnalyzerResult(TreeReprMixin):
     escape: EscapeResult | None = None
     lifetime: LifetimeResult | None = None
+    declare: DeclareResult | None = None

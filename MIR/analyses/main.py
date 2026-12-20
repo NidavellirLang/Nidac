@@ -179,6 +179,6 @@ class AnalyzeWalkers:
         return result_merge(result)
 
     def run(self, mirs):
-        result = self.isolated(mirs)
-        self.shared_walker.run(mirs)
-        return result
+        isole_result = self.isolated(mirs)
+        share_result = self.shared_walker.run(mirs)
+        return result_merge([isole_result, share_result])
