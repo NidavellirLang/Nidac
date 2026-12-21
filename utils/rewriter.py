@@ -148,6 +148,24 @@ class Rewriter:
             )
 
         self.changed = False
+
+        # A list root (e.g. a converter's top-level node list before a
+        # module-assembly pass wraps it) rewrites element-wise, exactly
+        # like a list field: replacements, Remove and ReplaceMany all
+        # apply per element. Without this the pass sees only the list
+        # itself, matches nothing, and silently does nothing.
+        if isinstance(node, list):
+            out = []
+
+            for item in node:
+                if not is_node(item):
+                    out.append(item)
+                    continue
+
+                self._flatten(self._walk(item, self.max_revisits), out)
+
+            return out
+
         return self._walk(node, self.max_revisits)
 
     def visit(self, node):

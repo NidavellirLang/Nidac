@@ -46,8 +46,6 @@ class ModuleMIR(MIRNode):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class ParamMIR(MIRNode):
-    __children__ = (Child("default", optional=True),)
 
     id: int
     type: Type
-    default: ExprMIR

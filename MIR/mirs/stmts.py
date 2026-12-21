@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field as dc_field
 from typing import ClassVar
 
@@ -26,9 +28,18 @@ class ClassMIR(StmtMIR, PreLoweringOnly):
 
     id: int
 
-    fields: list[DeclareMIR] = dc_field(default_factory=list)
+    fields: list[DeclareMIR | DeclareOnlyMIR] = dc_field(default_factory=list)
     methods: list[FunctionMIR] = dc_field(default_factory=list)
     magics: dict[MagicKind, FunctionMIR] = dc_field(default_factory=dict)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class DataslotMIR(StmtMIR):
+    __children__ = ("declarations",)
+
+    id: int
+    declarations: list[DeclareOnlyMIR] = dc_field(default_factory=list)
+    initializer: int | None = None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -44,6 +55,12 @@ class DeclareMIR(StmtMIR):
 
     target: int
     value: ExprMIR
+    type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class DeclareOnlyMIR(StmtMIR):
+    target: int
     type: Type
 
 

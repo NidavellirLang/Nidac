@@ -160,6 +160,9 @@ class EscapeAnalyzer:
         self._record_bound_definition(target_id, node.value)
         self._current_frame.Unknown(target_id)
 
+    def visit_DeclareOnlyMIR(self, node):
+        self._current_frame.Unknown(node.target)
+
     def visit_GlobalDeclareMIR(self, node):
         target_id = self._get_id(node)
         value_id = self._get_id(node.value)
@@ -208,9 +211,9 @@ class EscapeAnalyzer:
         if value_id is not None:
             self._current_frame.returned.add(value_id)
 
-    # -------------------------
+    # --------------------------
     # --- Function Relations ---
-    # -------------------------
+    # --------------------------
 
     def _resolve_callee(self, callee):
         if isinstance(callee, BoundMethodMIR):
@@ -250,11 +253,25 @@ class EscapeAnalyzer:
 
         raise TypeError(f"Unsupported callable type: {callee_type!r}")
 
-    def _link_args(self, args, fn, *, receiver=None, receiver_required=False):
+    def _link_args(
+        self,
+        args,
+        fn,
+        *,
+        receiver=None,
+        receiver_required=False,
+        skip_first_param=False,
+    ):
         fn_frame = self._get_frame(fn.id)
         fn_args = fn.args
 
         actual_args = list(args)
+
+        if skip_first_param and fn_args:
+            # Constructor call: caller supplies no ``self`` yet (the
+            # instance is created by the callee), so explicit args
+            # bind to the initializer's params after ``self``.
+            fn_args = fn_args[1:]
 
         if receiver_required:
             if receiver is not None:
@@ -302,6 +319,7 @@ class EscapeAnalyzer:
             fn,
             receiver=receiver,
             receiver_required=call_kind == "bound_method",
+            skip_first_param=call_kind == "constructor",
         )
 
     # ----------------------

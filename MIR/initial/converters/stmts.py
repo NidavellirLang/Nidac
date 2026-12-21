@@ -54,6 +54,9 @@ class StmtWalker:
 
         assert 0, node.target.node_id
 
+    def visit_DeclareOnlyIR(self, node):
+        return DeclareOnlyMIR(target=node.node_id, type=node.type)
+
     def visit_IntrinsicCallIR(self, node):
         return IntrinsicCallMIR(
             intrinsic=node.intrinsic,

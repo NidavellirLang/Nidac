@@ -7,7 +7,7 @@ class ExprWalker:
     def visit_ParameterIR(self, node):
         assert node.type is not None
 
-        return ParamMIR(id=node.node_id, type=node.type, default=None)
+        return ParamMIR(id=node.node_id, type=node.type)
 
     def visit_BinaryOpIR(self, node):
         assert node.type is not None

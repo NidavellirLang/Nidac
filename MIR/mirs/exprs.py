@@ -4,7 +4,7 @@ from typing import ClassVar
 from language.binaryops import BinaryOp
 from language.types import Type
 from language.intrinsics.keys import IntrinsicDefinition
-from .base import MIRNode, ExprMIR
+from .base import MIRNode, ExprMIR, PreLoweringOnly, StmtMIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -58,5 +58,26 @@ class BoundMethodMIR(ExprMIR):
     __children__ = ("receiver",)
 
     receiver: ExprMIR
+    target: int
+    type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundBoxMIR(StmtMIR):
+    __children__ = ()
+
+    id: int
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundCallMIR(ExprMIR):
+    __children__ = ("callee", "args")
+
+    callee: BoundBoxMIR
+    args: list[ExprMIR] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class DataslotCreateMIR(ExprMIR):
     target: int
     type: Type

@@ -73,6 +73,17 @@ class FieldEnabledType(Type):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
+class DataslotRefType(CallableType):
+    dataslot_id: int
+    args_type: list[Type] = dc_field(default_factory=list)
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
+class DataslotType(FieldEnabledType):
+    ref: DataslotRefType
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
 class ClassRefType(CallableType):
     """The class definition itself: constructor signature plus the
     member tables (fields/methods/magics) its instances expose.
