@@ -45,6 +45,7 @@ class CallableType(Type):
 @dataclass(repr=False, slots=True, kw_only=True)
 class FunctionRefType(CallableType):
     return_type: Type
+    function_id: int
     args_type: list[Type] = dc_field(default_factory=list)
 
 

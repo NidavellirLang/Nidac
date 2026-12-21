@@ -1,6 +1,6 @@
 from ...mirs import *
 from utils.errors import *
-from language.types import Type, FieldEnabledType
+from language.types import BoundFunctionRefType, Type, FieldEnabledType
 
 
 class ExprWalker:
@@ -20,6 +20,17 @@ class ExprWalker:
 
     def visit_VariableIR(self, node):
         assert node.type is not None
+
+        # Legacy HIR shape for a bound ref: the method name plus an
+        # explicit receiver expression. Keep the receiver instead of
+        # resolving the name as a plain variable (which would drop it).
+        if node.receiver is not None and isinstance(node.type, BoundFunctionRefType):
+            return BoundMethodMIR(
+                receiver=self.lower_expr(node.receiver),
+                target=node.type.function_id,
+                type=node.type,
+            )
+
         sym = self.get_symbol(node)
         lookup = sym.lookup
         assert lookup is not None
@@ -38,7 +49,11 @@ class ExprWalker:
         sym = self.symbol_table.lookup_symbol_id(type.ref.class_id)
         assert sym is not None
 
-        return sym.fields
+        return (
+            sym.fields
+            | sym.methods
+            | {magic.name.name: magic for magic in sym.magics.values()}
+        )
 
     def _get_id_from_sym(self, sym):
         assert sym.node_id is not None
@@ -51,9 +66,17 @@ class ExprWalker:
         fields = self._get_accessible_fields(target.type)
         assert node.access in fields
 
+        if isinstance(node.type, BoundFunctionRefType):
+            return BoundMethodMIR(
+                receiver=target,
+                target=self._get_id_from_sym(fields[node.access]),
+                type=node.type,
+            )
+
         return FieldAccessMIR(
             target=target,
             access=self._get_id_from_sym(fields[node.access]),
+            type=node.type,
         )
 
     # constants

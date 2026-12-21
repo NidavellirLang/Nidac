@@ -378,6 +378,7 @@ class RangeAnalyzer:
                     ],
                     is_user_defined=sym.type.is_user_defined,
                     ptr=sym.type.ptr,
+                    function_id=sym.type.function_id,
                 )
             elif isinstance(sym.type, IntType):
                 sym.type = self._sized(sym.type, self.ranges.get(sym.node_id, TOP))

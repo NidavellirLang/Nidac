@@ -207,6 +207,7 @@ class ExpressionResolver:
                 )
                 for index in range(len(symbol.arguments))
             ],
+            function_id=symbol.node_id,
         )
 
     def _callee_signature(self, query, symbol, target):
@@ -316,6 +317,7 @@ class ExpressionResolver:
                 self_type=receiver,
                 is_user_defined=sig.is_user_defined,
                 ptr=sig.ptr,
+                function_id=sig.function_id,
             )
 
         return sig

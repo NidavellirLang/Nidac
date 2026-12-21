@@ -244,7 +244,9 @@ class ConstraintSolver:
                     )
 
                     self.unify(
-                        constraint.result, result, line=getattr(constraint, "line", None)
+                        constraint.result,
+                        result,
+                        line=getattr(constraint, "line", None),
                     )
 
                 elif isinstance(constraint, MemberAccessConstraint):
@@ -318,6 +320,7 @@ class ConstraintSolver:
                 return_type=NoneType(),
                 is_user_defined=typ.is_user_defined,
                 ptr=typ.ptr,
+                function_id=typ.function_id,
             )
             _memo[id(typ)] = out
 

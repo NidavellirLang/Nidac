@@ -3,6 +3,7 @@ from types import MappingProxyType
 from .escape_keys import Frame, EscapeEquality
 from language.states.escape import EscapeState
 from language.magics import MagicKind
+from language.types import *
 
 from ...mirs import *
 from ...result import EscapeResult, FrameResult, MIRAnalyzerResult
@@ -27,6 +28,11 @@ class EscapeAnalyzer:
         }
         self._frame_stack: list[Frame] = [self._module_frame]
         self._equalities: list[EscapeEquality] = []
+        # Variable definition id -> receiver expression of the bound
+        # method stored in it. A VariableMIR load of a bound ref carries
+        # only its type (self_type, no receiver value), so calls through
+        # a variable resolve ``self`` here, at the definition site.
+        self._bound_receivers: dict[int, ExprMIR] = {}
 
     @property
     def _current_frame(self) -> Frame:
@@ -48,7 +54,10 @@ class EscapeAnalyzer:
         return node.magics.get(MagicKind.INITIALIZER)
 
     def _get_id(self, node):
-        if isinstance(node, FieldAccessMIR):
+        # A bound method value is a distinct value from both its
+        # receiver and its method: ``target`` here is the method id,
+        # never an identity to link equalities against.
+        if isinstance(node, (FieldAccessMIR, BoundMethodMIR)):
             return None
 
         if hasattr(node, "target"):
@@ -60,6 +69,38 @@ class EscapeAnalyzer:
             return node.id
 
         return None
+
+    def _resolve_bound_receiver(self, value):
+        if isinstance(value, BoundMethodMIR):
+            return value.receiver
+
+        if isinstance(value, VariableMIR) and isinstance(
+            value.type, BoundFunctionRefType
+        ):
+            return self._bound_receivers.get(value.target)
+
+        return None
+
+    def _record_bound_definition(self, target_id, value):
+        if target_id is None:
+            return
+
+        receiver = self._resolve_bound_receiver(value)
+
+        if receiver is not None:
+            self._bound_receivers[target_id] = receiver
+        else:
+            # Rebinding to a non-bound (or unknown-receiver) value:
+            # any previously recorded receiver no longer applies.
+            self._bound_receivers.pop(target_id, None)
+
+    def _bound_value_receiver_id(self, value):
+        receiver = self._resolve_bound_receiver(value)
+
+        if receiver is None:
+            return None
+
+        return self._get_id(receiver)
 
     def _add_equality(
         self,
@@ -116,6 +157,7 @@ class EscapeAnalyzer:
         if value_id is not None:
             self._add_equality(target_id, value_id)
 
+        self._record_bound_definition(target_id, node.value)
         self._current_frame.Unknown(target_id)
 
     def visit_GlobalDeclareMIR(self, node):
@@ -125,12 +167,14 @@ class EscapeAnalyzer:
         if value_id is not None:
             self._add_equality(target_id, value_id)
 
+        self._record_bound_definition(target_id, node.value)
         self._current_frame.Escape(target_id)
 
     def visit_AssignMIR(self, node):
         target_id = self._get_id(node)
         value_id = self._get_id(node.value)
 
+        self._record_bound_definition(target_id, node.value)
         self._current_frame.Unknown(target_id)
 
         if value_id is not None:
@@ -140,6 +184,7 @@ class EscapeAnalyzer:
         target_id = self._get_id(node)
         value_id = self._get_id(node.value)
 
+        self._record_bound_definition(target_id, node.value)
         self._current_frame.Escape(target_id)
 
         if value_id is not None:
@@ -148,11 +193,17 @@ class EscapeAnalyzer:
     def visit_FieldAssignMIR(self, node):
         value_id = self._get_id(node.value)
 
+        if value_id is None:
+            value_id = self._bound_value_receiver_id(node.value)
+
         if value_id is not None:
             self._current_frame.Escape(value_id)
 
     def visit_ReturnMIR(self, node):
         value_id = self._get_id(node.value)
+
+        if value_id is None:
+            value_id = self._bound_value_receiver_id(node.value)
 
         if value_id is not None:
             self._current_frame.returned.add(value_id)
@@ -162,31 +213,69 @@ class EscapeAnalyzer:
     # -------------------------
 
     def _resolve_callee(self, callee):
-        if not isinstance(callee, VariableMIR):
-            raise NotImplementedError(f"Unsupported callee: {type(callee).__name__}")
+        if isinstance(callee, BoundMethodMIR):
+            fn = self.ctx["mir_index"].get(callee.target)
 
-        fn = self.ctx["mir_index"].get(callee.target)
-        is_class = False
+            if not isinstance(fn, FunctionMIR):
+                raise LookupError(f"Function MIR not found: {callee.target}")
 
-        if isinstance(fn, ClassMIR):
-            fn = self._get_class_initializer(fn)
-            if fn is None:
-                return None, None
+            return "bound_method", fn
 
-            is_class = True
+        callee_type = callee.type
 
-        if fn is None:
-            raise LookupError(f"Function not found: {callee.target}")
+        if isinstance(callee_type, BoundFunctionRefType):
+            fn = self.ctx["mir_index"].get(callee_type.function_id)
 
-        return is_class, fn
+            if not isinstance(fn, FunctionMIR):
+                raise LookupError(f"Function MIR not found: {callee_type.function_id}")
 
-    def _link_args(self, args, fn, is_class):
+            return "bound_method", fn
+
+        if isinstance(callee_type, FunctionRefType):
+            fn = self.ctx["mir_index"].get(callee_type.function_id)
+
+            if not isinstance(fn, FunctionMIR):
+                raise LookupError(f"Function MIR not found: {callee_type.function_id}")
+
+            return "function", fn
+
+        if isinstance(callee_type, ClassRefType):
+            cls = self.ctx["mir_index"].get(callee_type.class_id)
+
+            if not isinstance(cls, ClassMIR):
+                raise LookupError(f"Class MIR not found: {callee_type.class_id}")
+
+            initializer = self._get_class_initializer(cls)
+            return "constructor", initializer
+
+        raise TypeError(f"Unsupported callable type: {callee_type!r}")
+
+    def _link_args(self, args, fn, *, receiver=None, receiver_required=False):
         fn_frame = self._get_frame(fn.id)
-        fn_args = fn.args[1:] if is_class else fn.args
+        fn_args = fn.args
 
-        for call_arg, func_arg in zip(args, fn_args):
+        actual_args = list(args)
+
+        if receiver_required:
+            if receiver is not None:
+                actual_args.insert(0, receiver)
+            elif fn_args:
+                fn_frame.Escape(fn_args[0].id)
+                fn_args = fn_args[1:]
+
+        if len(actual_args) != len(fn_args):
+            raise ValueError(
+                f"Argument count mismatch: expected {len(fn_args)}, "
+                f"got {len(actual_args)}"
+            )
+
+        for call_arg, func_arg in zip(actual_args, fn_args):
             call_id = self._get_id(call_arg)
-            assert call_id is not None
+
+            if call_id is None:
+                # Constants and other identity-less args (e.g. literals,
+                # field loads) have nothing to link equality against.
+                continue
 
             self._add_equality(
                 call_id,
@@ -195,12 +284,25 @@ class EscapeAnalyzer:
             )
 
     def visit_CallMIR(self, node):
-        is_class, fn = self._resolve_callee(node.callee)
+        call_kind, fn = self._resolve_callee(node.callee)
 
-        if is_class is None or fn is None:
+        if fn is None:
             return
 
-        self._link_args(node.args, fn, is_class)
+        receiver = None
+
+        if call_kind == "bound_method":
+            receiver = self._resolve_bound_receiver(node.callee)
+
+        elif call_kind == "constructor":
+            pass
+
+        self._link_args(
+            node.args,
+            fn,
+            receiver=receiver,
+            receiver_required=call_kind == "bound_method",
+        )
 
     # ----------------------
     # --- Intrinsic Calls ---

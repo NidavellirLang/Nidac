@@ -129,13 +129,18 @@ class QueryEngine:
 
             arg_types.append(arg.type)
 
-        if isinstance(ret_type, Type) and not ret_type.is_user_defined and not symbol.returned:
+        if (
+            isinstance(ret_type, Type)
+            and not ret_type.is_user_defined
+            and not symbol.returned
+        ):
             ret_type = NoneType()
 
         sig = FunctionRefType(
             return_type=ret_type,
             args_type=arg_types,
             is_user_defined=True,
+            function_id=symbol.node_id,
         )
         self.qcontext.partial_write(key, QueryResult(type=sig))
 

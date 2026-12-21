@@ -50,3 +50,13 @@ class FieldAccessMIR(MIRNode):
 
     target: ExprMIR
     access: int
+    type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundMethodMIR(ExprMIR):
+    __children__ = ("receiver",)
+
+    receiver: ExprMIR
+    target: int
+    type: Type
