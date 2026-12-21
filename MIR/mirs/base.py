@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class MIRNode(TreeReprMixin):
-    __children__: ClassVar[tuple] = ()
+    __children__ = ()
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -29,8 +29,13 @@ class ExprMIR(MIRNode):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class PreLoweringOnly(MIRNode):
+    pass
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class ModuleMIR(MIRNode):
-    __children__: ClassVar[tuple] = (
+    __children__ = (
         "functions",
         Child("initializer", optional=True),
     )
@@ -41,7 +46,7 @@ class ModuleMIR(MIRNode):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class ParamMIR(MIRNode):
-    __children__: ClassVar[tuple] = (Child("default", optional=True),)
+    __children__ = (Child("default", optional=True),)
 
     id: int
     type: Type

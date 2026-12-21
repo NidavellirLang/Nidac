@@ -42,3 +42,11 @@ class VariableMIR(ExprMIR):
 class ConstantMIR(ExprMIR):
     value: int | float | str | bool | None
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class FieldAccessMIR(MIRNode):
+    __children__ = ("target",)
+
+    target: ExprMIR
+    access: int

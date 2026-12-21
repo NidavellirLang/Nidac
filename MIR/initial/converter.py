@@ -1,7 +1,7 @@
 from utils.walker import Walker
 
 from ..mirs.base import ParamMIR
-from ..mirs.stmts import DeclareMIR, FunctionMIR
+from ..mirs.stmts import *
 from .converters import CONVERTERS
 
 
@@ -44,6 +44,9 @@ class MIRConverter(*CONVERTERS, Walker):
 
         elif isinstance(node, DeclareMIR):
             self.index.setdefault(node.target, node)
+
+        elif isinstance(node, ClassMIR):
+            self.index.setdefault(node.id, node)
 
         return node
 

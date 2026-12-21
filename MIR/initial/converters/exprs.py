@@ -1,5 +1,6 @@
 from ...mirs import *
 from utils.errors import *
+from language.types import Type, FieldEnabledType
 
 
 class ExprWalker:
@@ -31,6 +32,28 @@ class ExprWalker:
         return CallMIR(
             callee=self.lower_expr(node.target),
             args=[self.lower_expr(arg) for arg in node.args],
+        )
+
+    def _get_accessible_fields(self, type: FieldEnabledType):
+        sym = self.symbol_table.lookup_symbol_id(type.ref.class_id)
+        assert sym is not None
+
+        return sym.fields
+
+    def _get_id_from_sym(self, sym):
+        assert sym.node_id is not None
+        return sym.node_id
+
+    def visit_FieldAccessIR(self, node):
+        target = self.lower_expr(node.target)
+        assert isinstance(target.type, FieldEnabledType)
+
+        fields = self._get_accessible_fields(target.type)
+        assert node.access in fields
+
+        return FieldAccessMIR(
+            target=target,
+            access=self._get_id_from_sym(fields[node.access]),
         )
 
     # constants

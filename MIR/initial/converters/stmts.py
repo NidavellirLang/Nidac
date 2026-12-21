@@ -1,6 +1,7 @@
-from ...mirs import *
-from language.types import Type
 from utils.errors import *
+from language.types import Type, FieldEnabledType
+from HIR.irs import VariableIR, FieldAccessIR
+from ...mirs import *
 
 
 class StmtWalker:
@@ -11,6 +12,16 @@ class StmtWalker:
         body = self.lower_suite(node.body)
 
         return FunctionMIR(id=node.node_id, type=node.type, args=args, body=body)
+
+    def visit_ClassIR(self, node):
+        fields = [self.lower_expr(field) for field in node.fields]
+        methods = self.lower_module(node.methods)
+        magics = {
+            mkind: self.lower_stmt(m)
+            for mkind, m in node.magics.items()
+            if m is not None
+        }
+        return ClassMIR(id=node.node_id, fields=fields, methods=methods, magics=magics)
 
     def visit_ReturnIR(self, node):
         return ReturnMIR(value=self.lower_expr(node.value))
@@ -32,10 +43,16 @@ class StmtWalker:
         return GlobalAssignMIR(target=lookup.node_id, value=self.lower_expr(node.value))
 
     def visit_AssignIR(self, node):
-        sym = self.get_symbol(node)
-        lookup = sym.declared
-        assert lookup is not None
-        return AssignMIR(target=lookup.node_id, value=self.lower_expr(node.value))
+        if isinstance(node.target, VariableIR):
+            sym = self.get_symbol(node)
+            lookup = sym.declared
+            assert lookup is not None
+            return AssignMIR(target=lookup.node_id, value=self.lower_expr(node.value))
+        elif isinstance(node.target, FieldAccessIR):
+            target = self.lower_expr(node.target)
+            return FieldAssignMIR(target=target, value=self.lower_expr(node.value))
+
+        assert 0, node.target.node_id
 
     def visit_IntrinsicCallIR(self, node):
         return IntrinsicCallMIR(

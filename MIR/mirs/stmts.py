@@ -2,7 +2,9 @@ from dataclasses import dataclass, field as dc_field
 from typing import ClassVar
 
 from language.types import Type
-from .base import MIRNode, ParamMIR, StmtMIR, ExprMIR
+from language.magics import MagicKind
+from .base import MIRNode, ParamMIR, StmtMIR, ExprMIR, PreLoweringOnly
+from .exprs import FieldAccessMIR
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -15,6 +17,18 @@ class FunctionMIR(StmtMIR):
     body: list[StmtMIR] = dc_field(default_factory=list)
 
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class ClassMIR(StmtMIR, PreLoweringOnly):
+    __scope__ = True
+    __children__ = ("methods", "magics", "fields")
+
+    id: int
+
+    fields: list[DeclareMIR] = dc_field(default_factory=list)
+    methods: list[FunctionMIR] = dc_field(default_factory=list)
+    magics: dict[MagicKind, FunctionMIR] = dc_field(default_factory=dict)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -47,6 +61,14 @@ class AssignMIR(StmtMIR):
     __children__ = ("value",)
 
     target: int
+    value: ExprMIR
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class FieldAssignMIR(StmtMIR):
+    __children__ = ("target", "value")
+
+    target: FieldAccessMIR
     value: ExprMIR
 
 

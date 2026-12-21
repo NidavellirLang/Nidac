@@ -153,7 +153,7 @@ class ClassIR(StmtIR):
     __children__ = ("methods", "magics", "fields")
 
     name: str
-    # body: list[StmtIR] = dc_field(default_factory=list)
+
     fields: list[DeclareIR | DeclareOnlyIR] = dc_field(default_factory=list)
     methods: list[FunctionIR] = dc_field(default_factory=list)
     magics: dict[MagicKind, FunctionIR] = dc_field(default_factory=dict)

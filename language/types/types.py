@@ -72,7 +72,7 @@ class FieldEnabledType(Type):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
-class ClassRefType(FieldEnabledType, CallableType):
+class ClassRefType(CallableType):
     """The class definition itself: constructor signature plus the
     member tables (fields/methods/magics) its instances expose.
     """
@@ -85,7 +85,7 @@ class ClassRefType(FieldEnabledType, CallableType):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
-class ClassType(Type):
+class ClassType(FieldEnabledType, Type):
     """Type of an instantiated class object."""
 
     ref: ClassRefType
