@@ -65,7 +65,18 @@ class Walker:
 
         if handler is None:
             if optional or type(node) in self.IGNORED:
-                self.on_dispatch_end(node, kind, optional)
+                # Same as MultiWalker: a scoped node without a handler
+                # still brackets its children's descent with a scope.
+                if getattr(type(node), "__scope__", False):
+                    self.enter_scope(node)
+
+                    try:
+                        self.on_dispatch_end(node, kind, optional)
+                    finally:
+                        self.exit_scope(node)
+                else:
+                    self.on_dispatch_end(node, kind, optional)
+
                 return
 
             raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
@@ -133,7 +144,21 @@ class MultiWalker(Walker):
 
         if not handlers:
             if optional:
-                self.on_dispatch_end(node, kind=kind, optional=optional)
+                # A scoped node with no handler (e.g. ClassAST in a walk
+                # whose processors only care about functions) must still
+                # open its scope around the descent into its children;
+                # skipping the bracket silently flattens its subtree
+                # into the enclosing scope.
+                if getattr(type(node), "__scope__", False):
+                    self.enter_scope(node)
+
+                    try:
+                        self.on_dispatch_end(node, kind=kind, optional=optional)
+                    finally:
+                        self.exit_scope(node)
+                else:
+                    self.on_dispatch_end(node, kind=kind, optional=optional)
+
                 return
 
             raise NidavellirInternalError(f"Unsupported {kind}: {type(node).__name__}")
