@@ -175,7 +175,7 @@ class Nidac:
 
         if SysArgs.dump_mir:
             print("===== MIR =====")
-            print(self.mir)
+            print("\n".join(map(str, self.mir)))
 
     def LIRGen(self):
         assert 0

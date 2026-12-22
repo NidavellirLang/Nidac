@@ -9,6 +9,7 @@ from .passes import PASSES
 class MIRProcessor:
     def __init__(self, ctx):
         self.ctx = ctx
+        self.ctx.setdefault("mir_index", {})
         self.lower = MIRConverter(ctx)
         self.passes = PASSES
         self.analyzer = AnalyzeWalkers(ctx)

@@ -304,7 +304,7 @@ class ConstraintSolver:
 
         if isinstance(typ, ClassType):
             out = ClassType(
-                ref=self._finalize_ref(typ.ref, _memo),
+                ref=typ.ref,
                 is_user_defined=typ.is_user_defined,
                 ptr=typ.ptr,
             )

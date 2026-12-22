@@ -3,6 +3,8 @@ from language.magics import MagicKind
 from language.types import *
 from utils.rewriter import Rewriter, ReplaceMany
 
+from .type_converts import class_type_to_dataslot_type
+
 
 class ClassLoweringPass(Rewriter):
     targets = (ClassMIR,)
@@ -92,10 +94,19 @@ class ClassLoweringPass(Rewriter):
             class_type,
         )
 
+        dataslot_id = self.id_alloc()
         dataslot = DataslotMIR(
             id=node.id,
             declarations=self._create_dataslot_fields(fields),
             initializer=initializer.id,
+        )
+
+        # Store the dataslot type in a dedicated dict for later stages
+        # (type inference, etc.). mir_index holds ClassMIR nodes,
+        # so it cannot be used for this.
+        dataslot_types = self.ctx.setdefault("dataslot_types", {})
+        dataslot_types[node.id] = class_type_to_dataslot_type(
+            class_type, dataslot_id
         )
 
         return dataslot, initializer
