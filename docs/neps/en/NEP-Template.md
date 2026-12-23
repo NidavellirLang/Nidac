@@ -1,6 +1,7 @@
 # NEP-XXXX: Title
 
 - **Author:** [Name]
+- **Editor:** [Name]
 - **Decision Maker:** [Name]
 - **Status:** Draft
   - Valid statuses: Draft, Accepted, Rejected,

@@ -1,6 +1,7 @@
 # NEP-XXXX: Başlık
 
 - **Yazar:** [İsim]
+- **Düzenleyen:** [İsim]
 - **Karar Veren:** [İsim]
 - **Durum:** Taslak
   - Geçerli durumlar: Taslak, Kabul Edildi, Reddedildi,
