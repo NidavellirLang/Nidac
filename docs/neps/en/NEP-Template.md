@@ -1,6 +1,7 @@
 # NEP-XXXX: Title
 
-- **Author:** Ic3zy
+- **Author:** [Name]
+- **Decision Maker:** [Name]
 - **Status:** Draft
   - Valid statuses: Draft, Accepted, Rejected,
     Withdrawn, Deferred, Superseded

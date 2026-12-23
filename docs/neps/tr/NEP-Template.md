@@ -1,7 +1,7 @@
-
 # NEP-XXXX: Başlık
 
-- **Yazar:** Ic3zy
+- **Yazar:** [İsim]
+- **Karar Veren:** [İsim]
 - **Durum:** Taslak
   - Geçerli durumlar: Taslak, Kabul Edildi, Reddedildi,
     Geri Çekildi, Ertelendi, Yerine Yenisi Geçti

@@ -59,13 +59,6 @@ class ExprWalker:
         fields = self._get_accessible_fields(target.type)
         assert node.access in fields
 
-        if isinstance(node.type, BoundFunctionRefType):
-            return BoundMethodMIR(
-                receiver=target,
-                target=self._get_id_from_sym(fields[node.access]),
-                type=node.type,
-            )
-
         return FieldAccessMIR(
             target=target,
             access=self._get_id_from_sym(fields[node.access]),

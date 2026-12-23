@@ -62,6 +62,11 @@ class BoundFunctionRefType(FunctionRefType):
 
 
 @dataclass(repr=False, slots=True, kw_only=True)
+class BoundBoxType(Type):
+    pass
+
+
+@dataclass(repr=False, slots=True, kw_only=True)
 class FieldEnabledType(Type):
     """A type whose instances carry named members (fields/methods/magics).
 
