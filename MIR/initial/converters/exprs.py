@@ -21,21 +21,14 @@ class ExprWalker:
     def visit_VariableIR(self, node):
         assert node.type is not None
 
-        # Legacy HIR shape for a bound ref: the method name plus an
-        # explicit receiver expression. Keep the receiver instead of
-        # resolving the name as a plain variable (which would drop it).
-        if node.receiver is not None and isinstance(node.type, BoundFunctionRefType):
-            return BoundMethodMIR(
-                receiver=self.lower_expr(node.receiver),
-                target=node.type.function_id,
-                type=node.type,
-            )
-
         sym = self.get_symbol(node)
         lookup = sym.lookup
         assert lookup is not None
 
-        return VariableMIR(target=lookup.node_id, type=node.type)
+        return VariableMIR(
+            target=lookup.node_id,
+            type=node.type,
+        )
 
     def visit_CallIR(self, node):
         assert node.type is not None

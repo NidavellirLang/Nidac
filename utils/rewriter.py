@@ -113,9 +113,8 @@ def is_node(value):
     Matches the traversal's notion of a node: an object with ``__children__``, or a non-type dataclass instance.
     """
 
-    return (
-        hasattr(value, "__children__")
-        or (is_dataclass(value) and not isinstance(value, type))
+    return hasattr(value, "__children__") or (
+        is_dataclass(value) and not isinstance(value, type)
     )
 
 

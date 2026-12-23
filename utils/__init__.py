@@ -5,6 +5,7 @@ from .allocators import NodeIdAllocator, RawIdAlloc
 from .traversal import ChildResults, Parent, Traversal, iter_children, v_args, vc_args
 from .walker import MultiWalker, Walker
 from .classes import instantiate
+from .visit_dispatcher import VisitDispatcher
 
 __all__ = [
     "SysArgs",
@@ -20,4 +21,5 @@ __all__ = [
     "v_args",
     "vc_args",
     "instantiate",
+    "VisitDispatcher",
 ]

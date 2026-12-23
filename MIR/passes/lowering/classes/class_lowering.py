@@ -2,12 +2,17 @@ from ....mirs import *
 from language.magics import MagicKind
 from language.types import *
 from utils.rewriter import Rewriter, ReplaceMany
+from utils import VisitDispatcher
 
 from .type_converts import class_type_to_dataslot_type
 
 
-class ClassLoweringPass(Rewriter):
-    targets = (ClassMIR,)
+class ClassLoweringPass(VisitDispatcher, Rewriter):
+    targets = (ClassMIR, CallMIR)
+
+    def __init__(self):
+        self.dataslots = {}
+        self.initializers = {}
 
     def id_alloc(self):
         return self.ctx["id_alloc"].alloc()
@@ -22,6 +27,17 @@ class ClassLoweringPass(Rewriter):
 
     def _load(self, ident, type):
         return VariableMIR(target=ident, type=type)
+
+    def _dataslot(self, id, declarations, initializer):
+        dataslot = DataslotMIR(
+            id=id,
+            declarations=declarations,
+            initializer=initializer,
+        )
+        assert id not in self.dataslots
+        self.dataslots[id] = dataslot
+
+        return dataslot
 
     # --------------------------
     # --------- Fields ---------
@@ -43,15 +59,19 @@ class ClassLoweringPass(Rewriter):
     def _create_dataslot_fields(self, fields):
         return [DeclareOnlyMIR(target=ident, type=type) for ident, _, type in fields]
 
-    def _create_field_setters(self, fields, instance_id):
+    def _create_field_setters(self, fields, instance_id, class_type):
         setters = []
+        instance_variable = VariableMIR(
+            target=instance_id,
+            type=class_type,
+        )
 
         for ident, default, type in fields:
             if default is None:
                 continue
 
             access = FieldAccessMIR(
-                target=instance_id,
+                target=instance_variable,
                 access=ident,
                 type=type,
             )
@@ -60,7 +80,6 @@ class ClassLoweringPass(Rewriter):
                 FieldAssignMIR(
                     target=access,
                     value=default,
-                    type=type,
                 )
             )
 
@@ -73,7 +92,7 @@ class ClassLoweringPass(Rewriter):
     def _create_dataslot_initializer(self, fields, class_type):
         param = ParamMIR(id=self.id_alloc(), type=class_type)
 
-        setters = self._create_field_setters(fields, param.id)
+        setters = self._create_field_setters(fields, param.id, class_type)
 
         return FunctionMIR(
             id=self.id_alloc(),
@@ -95,7 +114,7 @@ class ClassLoweringPass(Rewriter):
         )
 
         dataslot_id = self.id_alloc()
-        dataslot = DataslotMIR(
+        dataslot = self._dataslot(
             id=node.id,
             declarations=self._create_dataslot_fields(fields),
             initializer=initializer.id,
@@ -105,9 +124,7 @@ class ClassLoweringPass(Rewriter):
         # (type inference, etc.). mir_index holds ClassMIR nodes,
         # so it cannot be used for this.
         dataslot_types = self.ctx.setdefault("dataslot_types", {})
-        dataslot_types[node.id] = class_type_to_dataslot_type(
-            class_type, dataslot_id
-        )
+        dataslot_types[node.id] = class_type_to_dataslot_type(class_type, dataslot_id)
 
         return dataslot, initializer
 
@@ -196,6 +213,9 @@ class ClassLoweringPass(Rewriter):
             dataslot_initializer,
         )
 
+        self.initializers[dataslot_initializer.id] = dataslot_initializer
+        self.initializers[node.id] = initializer
+
         methods = self._create_methods(node.methods, node.magics)
 
         return ReplaceMany(
@@ -207,19 +227,23 @@ class ClassLoweringPass(Rewriter):
             ]
         )
 
-    # --------------------------
-    # --- Visitor Dispatch -----
-    # --------------------------
+    def visit_CallMIR(self, node):
+        callee_type = node.callee.type
+        if not isinstance(callee_type, ClassRefType):
+            return node
 
-    def dispatch(self, node):
-        visitor = getattr(self, f"visit_{type(node).__name__}", None)
+        class_id = callee_type.class_id
+        dataslot = self.dataslots.get(class_id)
+        assert dataslot is not None
 
-        if visitor is None:
-            raise NotImplementedError(
-                f"ClassLoweringPass: no visitor for {type(node).__name__}"
-            )
+        assert isinstance(dataslot, DataslotMIR)
 
-        return visitor(node)
+        initializer = self.initializers.get(class_id)
+        assert isinstance(initializer, FunctionMIR)
 
-    def visit(self, node):
-        return self.dispatch(node)
+        node.callee = self._load(
+            initializer.id,
+            initializer.type,
+        )
+
+        return node

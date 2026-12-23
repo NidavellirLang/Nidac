@@ -1,5 +1,6 @@
 from ....mirs import *
 from utils.rewriter import Rewriter
+from utils import VisitDispatcher
 from language.types import ClassType, ClassRefType, DataslotType, DataslotRefType
 
 _TYPE_FIELD_NODES = (

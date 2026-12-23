@@ -294,10 +294,7 @@ class BinaryOpIR(ExprIR):
 
 @dataclass(slots=True, kw_only=True, repr=False)
 class VariableIR(ExprIR):
-    __children__ = (Child("receiver", optional=True),)
-
     name: str
-    receiver: ExprIR = None
 
 
 @dataclass(slots=True, kw_only=True, repr=False)

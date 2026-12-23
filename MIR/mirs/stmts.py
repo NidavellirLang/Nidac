@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field as dc_field
-from typing import ClassVar
 
 from language.types import Type
 from language.magics import MagicKind

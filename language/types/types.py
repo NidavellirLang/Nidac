@@ -5,14 +5,18 @@ from language.magics import MagicKind
 
 from utils.tree_utils import TreeReprMixin, _paint, _CYAN, _MAGENTA
 
+from utils import SysArgs
+
 
 @dataclass(repr=False, slots=True, kw_only=True)
 class Type(TreeReprMixin):
     ptr: int = dc_field(default=0)
     is_user_defined: bool = False
 
-    def __repr__(self):
-        return _USER_NAMES.get(type(self), type(self).__name__)
+    if not SysArgs.verbose_logs:
+
+        def __repr__(self):
+            return _USER_NAMES.get(type(self), type(self).__name__)
 
 
 @dataclass(repr=False, slots=True, kw_only=True)

@@ -16,6 +16,14 @@ class CallMIR(ExprMIR):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class BoundCallMIR(ExprMIR):
+    __children__ = ("callee", "args")
+
+    callee: ExprMIR
+    args: list[ExprMIR] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class IntrinsicCallMIR(ExprMIR):
     __children__ = ("args",)
 
@@ -55,17 +63,12 @@ class FieldAccessMIR(MIRNode):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class BoundMethodMIR(ExprMIR):
-    __children__ = ("receiver",)
-
-    receiver: ExprMIR
     target: int
     type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class BoundBoxMIR(StmtMIR):
-    __children__ = ()
-
     id: int
 
 
@@ -81,3 +84,19 @@ class BoundCallMIR(ExprMIR):
 class DataslotCreateMIR(ExprMIR):
     target: int
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundBoxCreate(ExprMIR):
+    receiver: int
+    method: int
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundBoxGetReceiver(ExprMIR):
+    bound_box: int
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class BoundBoxGetMethod(ExprMIR):
+    bound_box: int
