@@ -18,6 +18,10 @@ Directives returned from ``visit``:
 * ``Remove`` - drops the node from a list and clears optional parents;
 * ``ReplaceMany(nodes)`` - expands into several nodes;
 * ``None`` in the singular position of a required child is an error.
+
+A pass must not reassign ``node.type`` on a node that already exists
+(NEP-0004): a node's type is fixed when the node is created. To change a
+type, return a new node built with the new type instead.
 """
 
 from dataclasses import dataclass, is_dataclass
@@ -32,6 +36,9 @@ __all__ = [
     "is_node",
     "run_passes",
 ]
+
+
+_MISSING = object()
 
 
 class RewriteContractError(TypeError):
@@ -197,12 +204,29 @@ class Rewriter:
 
         return node
 
+    def _visit_checked(self, node):
+        # NEP-0004: `type` is assigned once, when the node is created.
+        # Snapshot it around `visit`; if the pass reassigns it on this
+        # (already existing) node, that is a contract error regardless of
+        # what the pass returns -- return a new node with the new type.
+        before = getattr(node, "type", _MISSING)
+        result = self.visit(node)
+
+        if before is not _MISSING and getattr(node, "type", _MISSING) is not before:
+            raise RewriteContractError(
+                f"{type(self).__name__} changed {type(node).__name__}.type; "
+                "a node's type is fixed at creation -- "
+                "return a new node with the new type instead"
+            )
+
+        return result
+
     def _settle(self, node, budget):
         if not self.matches(node):
             return node
 
         original = node
-        result = self.visit(node)
+        result = self._visit_checked(node)
 
         while True:
             if result is None or isinstance(result, _Directive):
@@ -232,7 +256,7 @@ class Rewriter:
             if not self.matches(result):
                 return result
 
-            result = self.visit(result)
+            result = self._visit_checked(result)
             budget -= 1
 
     # ------------------------------------------------------------------
