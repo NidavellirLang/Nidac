@@ -7,7 +7,7 @@ class ExprWalker:
     def visit_ParameterIR(self, node):
         assert node.type is not None
 
-        return ParamMIR(id=node.node_id, type=node.type)
+        return ParamMIR(id=node.node_id, type=self.type_converter(node.type))
 
     def visit_BinaryOpIR(self, node):
         assert node.type is not None
@@ -27,7 +27,7 @@ class ExprWalker:
 
         return VariableMIR(
             target=lookup.node_id,
-            type=node.type,
+            type=self.type_converter(node.type),
         )
 
     def visit_CallIR(self, node):
@@ -39,7 +39,7 @@ class ExprWalker:
         )
 
     def _get_accessible_fields(self, type: FieldEnabledType):
-        sym = self.symbol_table.lookup_symbol_id(type.ref.class_id)
+        sym = self.symbol_table.lookup_symbol_id(type.ref.dataslot_id)
         assert sym is not None
 
         return (
@@ -54,7 +54,7 @@ class ExprWalker:
 
     def visit_FieldAccessIR(self, node):
         target = self.lower_expr(node.target)
-        assert isinstance(target.type, FieldEnabledType)
+        assert isinstance(target.type, FieldEnabledType), target.type
 
         fields = self._get_accessible_fields(target.type)
         assert node.access in fields
@@ -62,7 +62,7 @@ class ExprWalker:
         return FieldAccessMIR(
             target=target,
             access=self._get_id_from_sym(fields[node.access]),
-            type=node.type,
+            type=self.type_converter(node.type),
         )
 
     # constants
@@ -70,7 +70,7 @@ class ExprWalker:
     def constant(self, node):
         assert node.type is not None
 
-        return ConstantMIR(value=node.value, type=node.type)
+        return ConstantMIR(value=node.value, type=self.type_converter(node.type))
 
     def visit_NumberIR(self, node):
         return self.constant(node)

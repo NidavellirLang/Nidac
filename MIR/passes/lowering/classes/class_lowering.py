@@ -4,8 +4,6 @@ from language.types import *
 from utils.rewriter import Rewriter, ReplaceMany
 from utils import VisitDispatcher
 
-from .type_converts import class_type_to_dataslot_type
-
 
 class ClassLoweringPass(VisitDispatcher, Rewriter):
     targets = (ClassMIR, CallMIR)
@@ -21,18 +19,12 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
     # -------- Helpers ---------
     # --------------------------
 
-    def _get_class_type(self, class_id):
-        symbol = self.ctx["symbol_table"].lookup_symbol_id(class_id)
-        return ClassType(ref=symbol.type)
-
     def _load(self, ident, type):
         return VariableMIR(target=ident, type=type)
 
-    def _dataslot(self, id, declarations, initializer):
+    def _dataslot(self, id, declarations, initializer, typ):
         dataslot = DataslotMIR(
-            id=id,
-            declarations=declarations,
-            initializer=initializer,
+            id=id, declarations=declarations, initializer=initializer, type=typ
         )
         assert id not in self.dataslots
         self.dataslots[id] = dataslot
@@ -89,10 +81,10 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
     # ------- Dataslot ---------
     # --------------------------
 
-    def _create_dataslot_initializer(self, fields, class_type):
-        param = ParamMIR(id=self.id_alloc(), type=class_type)
+    def _create_dataslot_initializer(self, fields, dataslot_type):
+        param = ParamMIR(id=self.id_alloc(), type=dataslot_type)
 
-        setters = self._create_field_setters(fields, param.id, class_type)
+        setters = self._create_field_setters(fields, param.id, dataslot_type)
 
         return FunctionMIR(
             id=self.id_alloc(),
@@ -106,25 +98,19 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
 
     def _create_dataslot(self, node):
         fields = self._create_fields(node.fields)
-        class_type = self._get_class_type(node.id)
+        dataslot_type = node.type
 
         initializer = self._create_dataslot_initializer(
             fields,
-            class_type,
+            dataslot_type,
         )
 
-        dataslot_id = self.id_alloc()
         dataslot = self._dataslot(
             id=node.id,
             declarations=self._create_dataslot_fields(fields),
             initializer=initializer.id,
+            typ=node.type,
         )
-
-        # Store the dataslot type in a dedicated dict for later stages
-        # (type inference, etc.). mir_index holds ClassMIR nodes,
-        # so it cannot be used for this.
-        dataslot_types = self.ctx.setdefault("dataslot_types", {})
-        dataslot_types[node.id] = class_type_to_dataslot_type(class_type, dataslot_id)
 
         return dataslot, initializer
 
@@ -154,7 +140,7 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
     def _create_first_initializer(self, node, dataslot_initializer):
         post_init = node.magics.get(MagicKind.INITIALIZER)
 
-        class_type = self._get_class_type(node.id)
+        dataslot_type = node.type
         instance_id = self.id_alloc()
 
         body = [
@@ -162,14 +148,14 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
                 target=instance_id,
                 value=DataslotCreateMIR(
                     target=node.id,
-                    type=class_type,
+                    type=dataslot_type,
                 ),
-                type=class_type,
+                type=dataslot_type,
             ),
             self._call_initializer(
                 dataslot_initializer,
                 instance_id,
-                class_type,
+                dataslot_type,
             ),
         ]
 
@@ -180,18 +166,18 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
                 self._call_post_initializer(
                     post_init,
                     instance_id,
-                    class_type,
+                    dataslot_type,
                     params,
                 )
             )
 
-        body.append(ReturnMIR(value=self._load(instance_id, class_type)))
+        body.append(ReturnMIR(value=self._load(instance_id, dataslot_type)))
 
         return FunctionMIR(
             id=self.id_alloc(),
             args=params,
             body=body,
-            type=class_type,
+            type=dataslot_type,
         )
 
     # --------------------------

@@ -242,11 +242,11 @@ class EscapeAnalyzer:
 
             return "function", fn
 
-        if isinstance(callee_type, ClassRefType):
-            cls = self.ctx["mir_index"].get(callee_type.class_id)
+        if isinstance(callee_type, DataslotRefType):
+            cls = self.ctx["mir_index"].get(callee_type.dataslot_id)
 
             if not isinstance(cls, ClassMIR):
-                raise LookupError(f"Class MIR not found: {callee_type.class_id}")
+                raise LookupError(f"Class MIR not found: {callee_type.dataslot_id}")
 
             initializer = self._get_class_initializer(cls)
             return "constructor", initializer

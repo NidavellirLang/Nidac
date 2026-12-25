@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dc_field
 from enum import Enum
 from typing import Optional
 from language.types import Type
@@ -37,3 +37,9 @@ class TypeVar(TreeReprMixin):
     id: int
     binding: Type | TypeVar | None = None
     line: Line | None = None
+
+
+@dataclass(eq=False, slots=True)
+class FunctionRefTypeVar(TypeVar):
+    args_type: list[Type | TypeVar] = dc_field(default_factory=list)
+    return_type: Type | TypeVar | None = None

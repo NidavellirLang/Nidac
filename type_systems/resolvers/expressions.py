@@ -1,5 +1,12 @@
 from utils.errors import *
-from ..query import QueryResult, QueryKind, QueryKey, TypeVar, QueryCycleError
+from ..query import (
+    QueryResult,
+    QueryKind,
+    QueryKey,
+    TypeVar,
+    FunctionRefTypeVar,
+    QueryCycleError,
+)
 from language.magics import MagicKind
 from language.types import *
 from language.binaryops import BinaryOp
@@ -41,7 +48,7 @@ class ExpressionResolver:
         declared = symbol.type
 
         value = getattr(symbol, "value", None)
-        if value is not None and getattr(value, "node_id", None) is not None:
+        if value is not None and value.node_id is not None:
             result = query(
                 QueryKey(kind=QueryKind.TYPE_OF_EXPRESSION, target_id=value.node_id)
             )
@@ -197,7 +204,8 @@ class ExpressionResolver:
     def _fresh_callee(self, query, symbol):
         line = symbol.ast_node.line
 
-        return FunctionRefType(
+        return query.create_function_ref_var(
+            name=f"func_ref_{symbol.node_id}",
             return_type=query.create_type_var(
                 name=f"call_ret_{symbol.node_id}", line=line
             ),
@@ -207,16 +215,13 @@ class ExpressionResolver:
                 )
                 for index in range(len(symbol.arguments))
             ],
-            function_id=symbol.node_id,
+            line=line,
         )
 
     def _callee_signature(self, query, symbol, target):
         callee = self._query_type(query, target.node_id)
 
-        if isinstance(callee, TypeVar):
-            # Unknown yet (e.g. an unannotated parameter): bind it to a
-            # fresh function type shaped by this call site and let the
-            # solver check it against the binding constraints.
+        if isinstance(callee, TypeVar) and not isinstance(callee, FunctionRefTypeVar):
             fresh = self._fresh_callee(query, symbol)
             query.add_equality(callee, fresh, line=symbol.ast_node.line)
             callee = fresh
@@ -224,8 +229,14 @@ class ExpressionResolver:
         if isinstance(callee, FunctionRefType):
             return callee.args_type, callee.return_type
 
+        if isinstance(callee, BoundFunctionRefType):
+            return callee.args_type, callee.return_type
+
         if isinstance(callee, ClassRefType):
             return callee.args_type, ClassType(ref=callee)
+
+        if isinstance(callee, FunctionRefTypeVar):
+            return callee.args_type, callee.return_type
 
         raise NidavellirTypeError(
             f"Cannot call non-callable type {callee}",

@@ -3,6 +3,7 @@ from utils.walker import Walker
 from ..mirs.base import ParamMIR
 from ..mirs.stmts import *
 from .converters import CONVERTERS
+from .converters.types import TypeConverter
 
 
 class MIRConverter(*CONVERTERS, Walker):
@@ -19,6 +20,7 @@ class MIRConverter(*CONVERTERS, Walker):
         Walker.__init__(self)
 
         self.ctx = ctx
+        self.type_converter = TypeConverter()
         self.symbol_table = ctx["symbol_table"]
         self.index = {}
         ctx["mir_index"] = self.index

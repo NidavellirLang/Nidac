@@ -2,7 +2,7 @@ from language.types import FunctionRefType, NoneType, Type
 from utils.errors import *
 from semantic.symbol_types import Symbol
 from .context import QueryContext
-from .keys import QueryKey, QueryResult, TypeVar, QueryKind
+from .keys import QueryKey, QueryResult, TypeVar, FunctionRefTypeVar, QueryKind
 from .query import QueryState
 from ..inference.solver import ConstraintSolver
 
@@ -42,6 +42,19 @@ class QueryEngine:
     def create_type_var(self, name=None, line=None):
         self._type_var_counter += 1
         return TypeVar(id=self._type_var_counter, name=name, line=line)
+
+    def create_function_ref_var(
+        self, name=None, line=None, args_type=None, return_type=None
+    ):
+        self._type_var_counter += 1
+
+        return FunctionRefTypeVar(
+            id=self._type_var_counter,
+            name=name,
+            line=line,
+            args_type=args_type,
+            return_type=return_type,
+        )
 
     def __call__(self, key: QueryKey):
         return self.execute(key)
@@ -90,7 +103,6 @@ class QueryEngine:
             raise e
         except Exception as e:
             self.qcontext.set_state(key, QueryState.FAILED)
-            raise
             return QueryResult(error=e)
 
         self.qcontext.cache_write(key, result)

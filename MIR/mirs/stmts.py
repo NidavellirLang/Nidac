@@ -26,6 +26,7 @@ class ClassMIR(StmtMIR, PreLoweringOnly):
     __children__ = ("methods", "magics", "fields")
 
     id: int
+    type: Type
 
     fields: list[DeclareMIR | DeclareOnlyMIR] = dc_field(default_factory=list)
     methods: list[FunctionMIR] = dc_field(default_factory=list)
@@ -37,6 +38,8 @@ class DataslotMIR(StmtMIR):
     __children__ = ("declarations",)
 
     id: int
+    type: Type
+
     declarations: list[DeclareOnlyMIR] = dc_field(default_factory=list)
     initializer: int | None = None
 

@@ -1,4 +1,4 @@
-from .keys import QueryKey, QueryKind, QueryResult, TypeVar
+from .keys import QueryKey, QueryKind, QueryResult, TypeVar, FunctionRefTypeVar
 from .engine import QueryEngine, QueryCycleError
 
 __all__ = [
@@ -8,4 +8,5 @@ __all__ = [
     "QueryResult",
     "QueryEngine",
     "QueryCycleError",
+    "FunctionRefTypeVar",
 ]

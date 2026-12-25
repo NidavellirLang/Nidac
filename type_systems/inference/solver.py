@@ -2,7 +2,7 @@ from language.magics import MagicKind
 from language.types import *
 from language import BinaryOp, UnaryOp
 from utils.errors import *
-from ..query.keys import TypeVar
+from ..query.keys import FunctionRefTypeVar, TypeVar
 from .constraints import *
 
 _OP_SYMBOLS = {
@@ -142,8 +142,25 @@ class ConstraintSolver:
     def _occurs(self, var_id, typ):
         typ = self.resolve(typ)
 
+        if isinstance(typ, FunctionRefTypeVar):
+            return (
+                typ.id == var_id
+                or (
+                    typ.return_type is not None
+                    and self._occurs(var_id, typ.return_type)
+                )
+                or any(self._occurs(var_id, arg) for arg in typ.args_type)
+            )
+
         if isinstance(typ, TypeVar):
             return typ.id == var_id
+
+        if isinstance(typ, BoundFunctionRefType):
+            return (
+                (typ.self_type is not None and self._occurs(var_id, typ.self_type))
+                or self._occurs(var_id, typ.return_type)
+                or any(self._occurs(var_id, arg) for arg in typ.args_type)
+            )
 
         if isinstance(typ, FunctionRefType):
             return self._occurs(var_id, typ.return_type) or any(
@@ -173,11 +190,11 @@ class ConstraintSolver:
         if left is right:
             return
 
-        if isinstance(left, TypeVar):
+        if isinstance(left, TypeVar) and not isinstance(left, FunctionRefTypeVar):
             self._bind(left, right, line=line)
             return
 
-        if isinstance(right, TypeVar):
+        if isinstance(right, TypeVar) and not isinstance(right, FunctionRefTypeVar):
             self._bind(right, left, line=line)
             return
 
@@ -190,7 +207,41 @@ class ConstraintSolver:
         if line is not None:
             locations.append(line)
 
-        if isinstance(left, FunctionRefType) and isinstance(right, FunctionRefType):
+        if isinstance(left, FunctionRefTypeVar) or isinstance(
+            right, FunctionRefTypeVar
+        ):
+            var, other = (
+                (left, right) if isinstance(left, FunctionRefTypeVar) else (right, left)
+            )
+
+            if not isinstance(
+                other, (FunctionRefType, BoundFunctionRefType, FunctionRefTypeVar)
+            ):
+                raise NidavellirTypeError(
+                    f"Cannot unify {left} with {right}", lines=locations
+                )
+
+            if len(var.args_type) != len(other.args_type):
+                raise NidavellirTypeError(
+                    f"Cannot unify {left} with {right}: "
+                    f"different argument counts "
+                    f"({len(var.args_type)} vs {len(other.args_type)})",
+                    lines=locations,
+                )
+
+            self._bind(var, other, line=line)
+
+            for var_arg, other_arg in zip(var.args_type, other.args_type):
+                self.unify(var_arg, other_arg, line=line)
+
+            if var.return_type is not None and other.return_type is not None:
+                self.unify(var.return_type, other.return_type, line=line)
+
+            return
+
+        if isinstance(left, (FunctionRefType, BoundFunctionRefType)) and isinstance(
+            right, (FunctionRefType, BoundFunctionRefType)
+        ):
             if len(left.args_type) != len(right.args_type):
                 raise NidavellirTypeError(
                     f"Cannot unify {left} with {right}: "
@@ -315,7 +366,7 @@ class ConstraintSolver:
         if isinstance(typ, ClassRefType):
             return self._finalize_ref(typ, _memo)
 
-        if isinstance(typ, FunctionRefType):
+        if isinstance(typ, (FunctionRefType, BoundFunctionRefType)):
             out = type(typ)(
                 return_type=NoneType(),
                 is_user_defined=typ.is_user_defined,

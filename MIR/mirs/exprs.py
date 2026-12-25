@@ -90,13 +90,16 @@ class DataslotCreateMIR(ExprMIR):
 class BoundBoxCreate(ExprMIR):
     receiver: int
     method: int
+    type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class BoundBoxGetReceiver(ExprMIR):
     bound_box: int
+    type: Type
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class BoundBoxGetMethod(ExprMIR):
     bound_box: int
+    type: Type

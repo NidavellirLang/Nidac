@@ -17,6 +17,9 @@ Directives returned from ``visit``:
 * a node of the same type - replaces the node (same instance = no change);
 * ``Remove`` - drops the node from a list and clears optional parents;
 * ``ReplaceMany(nodes)`` - expands into several nodes;
+* ``Lift(statements, expr)`` - replaces the node with ``expr`` and emits
+  ``statements`` immediately before the enclosing statement (see
+  ``Rewriter.statement_types``);
 * ``None`` in the singular position of a required child is an error.
 
 A pass must not reassign ``node.type`` on a node that already exists
@@ -28,6 +31,7 @@ from dataclasses import dataclass, is_dataclass
 from functools import lru_cache
 
 __all__ = [
+    "Lift",
     "Remove",
     "ReplaceMany",
     "RewriteContractError",
@@ -70,6 +74,28 @@ class ReplaceMany(_Directive):
     """
 
     nodes: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Lift(_Directive):
+    """Replace a node with ``expr``, emitting ``statements`` immediately
+    before the enclosing statement.
+
+    This is how a visit that needs a temporary (``temp = <expr>``) works
+    from an expression position, where splice-in statements are illegal:
+    the statements are collected while walking and flushed into the
+    nearest enclosing statement list (see ``Rewriter.statement_types``),
+    directly ahead of the statement that contains the lifted node. A
+    ``Lift`` that never reaches a statement list is a contract error.
+
+    Lifted statements are hoisted over everything between them and the
+    enclosing statement, so they must be safe to evaluate there (plain
+    temporary assignments of already-required subexpressions are the
+    intended use).
+    """
+
+    statements: tuple
+    expr: object
 
 
 @lru_cache
@@ -135,12 +161,22 @@ class Rewriter:
                    pass replaced until it settles.
     ``max_revisits`` - safety budget for ``revisit = "node"``.
     ``targets``  - node types the ``visit`` handler accepts.
+    ``statement_types`` - node types considered statements; ``Lift``
+    statements flush into the nearest list of these, immediately before
+    the statement that contains the lifted node. Empty (default) means
+    ``Lift`` is unsupported and will error.
+
+    A pass may define ``on_finished(root)``: called once after a
+    successful walk with the rewritten root. Its return value replaces
+    the root when not ``None``; returning ``None`` keeps the root (for
+    cleanup-only hooks).
     """
 
     order = "post"
     revisit = "never"
     max_revisits = 8
     targets = ()
+    statement_types = ()
 
     def matches(self, node):
         return not self.targets or isinstance(node, self.targets)
@@ -154,6 +190,7 @@ class Rewriter:
             )
 
         self.changed = False
+        self._pending = []
 
         # A list root (e.g. a converter's top-level node list before a
         # module-assembly pass wraps it) rewrites element-wise, exactly
@@ -161,18 +198,87 @@ class Rewriter:
         # apply per element. Without this the pass sees only the list
         # itself, matches nothing, and silently does nothing.
         if isinstance(node, list):
-            out = []
+            result = self._rewrite_list(node)
+        else:
+            result = self._walk(node, self.max_revisits)
 
-            for item in node:
-                if not is_node(item):
-                    out.append(item)
-                    continue
+            if isinstance(result, Lift):
+                raise RewriteContractError(
+                    f"{type(self).__name__} produced Lift at the root; "
+                    "lifted statements need an enclosing statement list"
+                )
 
-                self._flatten(self._walk(item, self.max_revisits), out)
+        self._check_pending()
 
-            return out
+        finisher = getattr(self, "on_finished", None)
 
-        return self._walk(node, self.max_revisits)
+        if callable(finisher):
+            finished = finisher(result)
+
+            if finished is not None:
+                result = finished
+
+        return result
+
+    def _check_pending(self):
+        if self._pending:
+            raise RewriteContractError(
+                f"{type(self).__name__} lifted "
+                f"{len(self._pending)} statement(s) that never reached a "
+                "statement list (see statement_types)"
+            )
+
+    def _rewrite_list(self, items):
+        rewritten = []
+
+        for item in items:
+            if not is_node(item):
+                rewritten.append(item)
+                continue
+
+            start = len(rewritten)
+            self._flatten(self._walk(item, self.max_revisits), rewritten)
+
+            if not self._pending:
+                continue
+
+            if self.statement_types and isinstance(item, self.statement_types):
+                # Statements lifted from this item go immediately before
+                # it -- and drop away with it if it was removed.
+                rewritten[start:start] = self._pending
+                self._pending = []
+
+        return rewritten
+
+    def _unwrap_lift(self, result):
+        """``(statements, expr)`` for a Lift result, else ``((), result)``."""
+
+        if not isinstance(result, Lift):
+            return (), result
+
+        if not result.statements:
+            raise RewriteContractError(f"{type(self).__name__} produced an empty Lift")
+
+        for statement in result.statements:
+            if not is_node(statement):
+                raise RewriteContractError(
+                    f"{type(self).__name__}.Lift contains "
+                    f"{type(statement).__name__}"
+                )
+
+        if len({id(s) for s in result.statements}) != len(result.statements):
+            raise RewriteContractError(
+                f"{type(self).__name__}.Lift reuses the same instance"
+            )
+
+        if isinstance(result.expr, _Directive) or not is_node(result.expr):
+            raise RewriteContractError(
+                f"{type(self).__name__}.Lift.expr is "
+                f"{type(result.expr).__name__}, expected a node"
+            )
+
+        self.changed = True
+        return result.statements, result.expr
 
     def visit(self, node):
         return node
@@ -264,6 +370,9 @@ class Rewriter:
     # ------------------------------------------------------------------
 
     def _flatten(self, result, out):
+        statements, result = self._unwrap_lift(result)
+        self._pending.extend(statements)
+
         if isinstance(result, Remove):
             self.changed = True
             return
@@ -316,16 +425,7 @@ class Rewriter:
         value = getattr(node, spec.name)
 
         if isinstance(value, list):
-            rewritten = []
-
-            for item in value:
-                if not is_node(item):
-                    rewritten.append(item)
-                    continue
-
-                self._flatten(self._walk(item, self.max_revisits), rewritten)
-
-            setattr(node, spec.name, rewritten)
+            setattr(node, spec.name, self._rewrite_list(value))
             return
 
         if isinstance(value, dict):
@@ -337,6 +437,8 @@ class Rewriter:
                     continue
 
                 result = self._walk(item, self.max_revisits)
+                statements, result = self._unwrap_lift(result)
+                self._pending.extend(statements)
 
                 if result is None or isinstance(result, _Directive):
                     raise RewriteContractError(
@@ -362,6 +464,8 @@ class Rewriter:
             )
 
         result = self._walk(value, self.max_revisits)
+        statements, result = self._unwrap_lift(result)
+        self._pending.extend(statements)
 
         if result is None:
             if not spec.optional:
