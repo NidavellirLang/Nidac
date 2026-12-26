@@ -52,12 +52,6 @@ class EscapeAnalyzer:
 
         return frame
 
-    def _get_class_initializer(self, node):
-        assert isinstance(node, ClassMIR)
-        assert node.magics is not None
-
-        return node.magics.get(MagicKind.INITIALIZER)
-
     def _get_id(self, node):
         # A bound method value is a distinct value from both its
         # receiver and its method: ``target`` here is the method id,
@@ -314,13 +308,17 @@ class EscapeAnalyzer:
             return "function", fn
 
         if isinstance(callee_type, DataslotRefType):
-            cls = self.ctx["mir_index"].get(callee_type.dataslot_id)
+            # Post-lowering: mir_index[class_id] is the first
+            # initializer ClassLoweringPass created for the class; its
+            # params already exclude `self`.
+            fn = self.ctx["mir_index"].get(callee_type.dataslot_id)
 
-            if not isinstance(cls, ClassMIR):
-                raise LookupError(f"Class MIR not found: {callee_type.dataslot_id}")
+            if not isinstance(fn, FunctionMIR):
+                raise LookupError(
+                    f"Constructor MIR not found: {callee_type.dataslot_id}"
+                )
 
-            initializer = self._get_class_initializer(cls)
-            return "constructor", initializer
+            return "constructor", fn
 
         raise TypeError(f"Unsupported callable type: {callee_type!r}")
 
@@ -377,15 +375,16 @@ class EscapeAnalyzer:
         if call_kind == "bound_method":
             receiver = self._resolve_bound_receiver(node.callee)
 
-        elif call_kind == "constructor":
-            pass
+        # A call already rewritten by BoundMethodsPass carries its
+        # receiver as the first explicit arg; don't insert or skip it
+        # again -- plain zip linking binds it to the self param.
+        rewritten_bound = isinstance(node.callee, BoundBoxGetMethod)
 
         self._link_args(
             node.args,
             fn,
             receiver=receiver,
-            receiver_required=call_kind == "bound_method",
-            skip_first_param=call_kind == "constructor",
+            receiver_required=call_kind == "bound_method" and not rewritten_bound,
         )
 
     # ----------------------
@@ -446,7 +445,10 @@ class EscapeAnalyzer:
                 )
 
                 for from_frame, from_id, to_frame, to_id in pairs:
-                    if from_id in from_frame.returned and to_id not in to_frame.returned:
+                    if (
+                        from_id in from_frame.returned
+                        and to_id not in to_frame.returned
+                    ):
                         to_frame.returned.add(to_id)
                         changed = True
 
@@ -469,9 +471,11 @@ class EscapeAnalyzer:
             for value_id, state in frame.locals.items()
             if state is EscapeState.ESCAPES or state is EscapeState.RISKED_UNKNOWN
         )
-        returned = frozenset().union(
-            *(frame.returned for frame in self._frames.values())
-        ) if self._frames else frozenset()
+        returned = (
+            frozenset().union(*(frame.returned for frame in self._frames.values()))
+            if self._frames
+            else frozenset()
+        )
         expr_ids = MappingProxyType(
             {
                 node_key: synth
@@ -481,7 +485,5 @@ class EscapeAnalyzer:
         )
 
         return MIRAnalyzerResult(
-            escape=EscapeResult(
-                escaped=escaped, returned=returned, expr_ids=expr_ids
-            )
+            escape=EscapeResult(escaped=escaped, returned=returned, expr_ids=expr_ids)
         )

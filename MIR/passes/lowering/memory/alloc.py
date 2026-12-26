@@ -10,13 +10,14 @@ class AllocationPass(VisitDispatcher, Rewriter):
     targets = (ConstantMIR, DataslotCreateMIR)
     statement_types = (StmtMIR,)
 
-    def run(self, node, ctx=None):
-        result = ctx.get("mir_analyze_result") if ctx else None
+    def __post_init__(self, *a):
+        result = self.ctx.get("mir_analyze_result")
+        assert result is not None
 
-        self.escape_result = result.escape if result is not None else None
-        self.id_alloc = ctx["id_alloc"].alloc
+        self.escape_result = result.escape
+        assert self.escape_result is not None
 
-        return super().run(node, ctx)
+        self.id_alloc = self.ctx["id_alloc"].alloc
 
     def _kind_of(self, node):
         assert self.escape_result is not None

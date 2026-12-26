@@ -1,3 +1,4 @@
 from .escape_analysis import EscapeAnalyzer
 
-ISOLATED_ANALYZERS = (EscapeAnalyzer,)
+PRE_ISOLATED_ANALYZERS = ()
+POST_ISOLATED_ANALYZERS = (EscapeAnalyzer,)

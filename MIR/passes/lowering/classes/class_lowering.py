@@ -20,16 +20,45 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
     # --------------------------
 
     def _load(self, ident, type):
-        return VariableMIR(target=ident, type=type)
+        return self._create_mir(VariableMIR, target=ident, type=type)
+
+    def _create_mir(self, mir, **kw):
+        node = mir(**kw)
+
+        if isinstance(node, (FunctionMIR, ParamMIR, DataslotMIR)):
+            key = node.id
+        elif isinstance(node, (DeclareMIR, DeclareOnlyMIR)):
+            key = node.target
+        else:
+            key = None
+
+        if key is not None and self.ctx is not None:
+            self.ctx.setdefault("mir_index", {})[key] = node
+
+        return node
 
     def _dataslot(self, id, declarations, initializer, typ):
-        dataslot = DataslotMIR(
-            id=id, declarations=declarations, initializer=initializer, type=typ
+        dataslot = self._create_mir(
+            DataslotMIR,
+            id=id,
+            declarations=declarations,
+            initializer=initializer,
+            type=typ,
         )
+
         assert id not in self.dataslots
         self.dataslots[id] = dataslot
 
         return dataslot
+
+    def _function(self, id, args, body, return_type):
+        typ = FunctionRefType(
+            function_id=id,
+            args_type=[arg.type for arg in args],
+            return_type=return_type,
+        )
+
+        return self._create_mir(FunctionMIR, id=id, args=args, body=body, type=typ)
 
     # --------------------------
     # --------- Fields ---------
@@ -49,11 +78,15 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
         return result
 
     def _create_dataslot_fields(self, fields):
-        return [DeclareOnlyMIR(target=ident, type=type) for ident, _, type in fields]
+        return [
+            self._create_mir(DeclareOnlyMIR, target=ident, type=type)
+            for ident, _, type in fields
+        ]
 
     def _create_field_setters(self, fields, instance_id, class_type):
         setters = []
-        instance_variable = VariableMIR(
+        instance_variable = self._create_mir(
+            VariableMIR,
             target=instance_id,
             type=class_type,
         )
@@ -62,14 +95,16 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
             if default is None:
                 continue
 
-            access = FieldAccessMIR(
+            access = self._create_mir(
+                FieldAccessMIR,
                 target=instance_variable,
                 access=ident,
                 type=type,
             )
 
             setters.append(
-                FieldAssignMIR(
+                self._create_mir(
+                    FieldAssignMIR,
                     target=access,
                     value=default,
                 )
@@ -82,18 +117,25 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
     # --------------------------
 
     def _create_dataslot_initializer(self, fields, dataslot_type):
-        param = ParamMIR(id=self.id_alloc(), type=dataslot_type)
+        param = self._create_mir(ParamMIR, id=self.id_alloc(), type=dataslot_type)
 
         setters = self._create_field_setters(fields, param.id, dataslot_type)
-
-        return FunctionMIR(
-            id=self.id_alloc(),
+        func_id = self.id_alloc()
+        return self._function(
+            id=func_id,
             args=[param],
             body=[
                 *setters,
-                ReturnMIR(value=ConstantMIR(value=None, type=NoneType())),
+                self._create_mir(
+                    ReturnMIR,
+                    value=self._create_mir(
+                        ConstantMIR,
+                        value=None,
+                        type=NoneType(),
+                    ),
+                ),
             ],
-            type=NoneType(),
+            return_type=NoneType(),
         )
 
     def _create_dataslot(self, node):
@@ -120,7 +162,8 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
 
     def _call_initializer(self, initializer, instance_id, instance_type):
         return StmtExprMIR(
-            expr=CallMIR(
+            expr=self._create_mir(
+                CallMIR,
                 callee=self._load(initializer.id, initializer.type),
                 args=[self._load(instance_id, instance_type)],
             )
@@ -128,7 +171,8 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
 
     def _call_post_initializer(self, post_init, instance_id, instance_type, params):
         return StmtExprMIR(
-            expr=CallMIR(
+            expr=self._create_mir(
+                CallMIR,
                 callee=self._load(post_init.id, post_init.type),
                 args=[
                     self._load(instance_id, instance_type),
@@ -144,9 +188,11 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
         instance_id = self.id_alloc()
 
         body = [
-            DeclareMIR(
+            self._create_mir(
+                DeclareMIR,
                 target=instance_id,
-                value=DataslotCreateMIR(
+                value=self._create_mir(
+                    DataslotCreateMIR,
                     target=node.id,
                     type=dataslot_type,
                 ),
@@ -171,13 +217,15 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
                 )
             )
 
-        body.append(ReturnMIR(value=self._load(instance_id, dataslot_type)))
+        body.append(
+            self._create_mir(ReturnMIR, value=self._load(instance_id, dataslot_type))
+        )
 
-        return FunctionMIR(
+        return self._function(
             id=self.id_alloc(),
             args=params,
             body=body,
-            type=dataslot_type,
+            return_type=dataslot_type,
         )
 
     # --------------------------

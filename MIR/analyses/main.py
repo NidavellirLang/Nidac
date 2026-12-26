@@ -2,8 +2,8 @@ from dataclasses import fields
 
 from utils import Walker, MultiWalker, iter_children
 from ..result import MIRAnalyzerResult
-from .isolated import ISOLATED_ANALYZERS
-from .shared import SHARED_ANALYZERS
+from .isolated import PRE_ISOLATED_ANALYZERS, POST_ISOLATED_ANALYZERS
+from .shared import PRE_SHARED_ANALYZERS, POST_SHARED_ANALYZERS
 
 
 def result_merge(results):
@@ -26,13 +26,11 @@ def result_merge(results):
 
 
 class SharedWalker(MultiWalker):
-    PROCESSORS = SHARED_ANALYZERS
-
-    def __init__(self, ctx):
+    def __init__(self, ctx, processors):
         super().__init__()
         self.ctx = ctx
 
-        self.processor_instances = tuple(cls(ctx) for cls in self.PROCESSORS)
+        self.processor_instances = tuple(cls(ctx) for cls in processors)
 
     def _targets(self):
         return self.processor_instances
@@ -148,10 +146,10 @@ class IsolatedWalk(Walker):
 
 
 class IsolatedWalker:
-    def __init__(self, ctx):
+    def __init__(self, ctx, processors):
         self.ctx = ctx
 
-        self.isolated_instances = [IsolatedWalk(ctx, cls) for cls in ISOLATED_ANALYZERS]
+        self.isolated_instances = [IsolatedWalk(ctx, cls) for cls in processors]
 
     def run(self, mirs):
         results = []
@@ -171,14 +169,36 @@ class AnalyzeWalkers:
     def __init__(self, ctx):
         self.ctx = ctx
 
-        self.isolated_walker = IsolatedWalker(ctx)
-        self.shared_walker = SharedWalker(ctx)
+        # PRE
+        self.pre_isolated_walker = IsolatedWalker(ctx, PRE_ISOLATED_ANALYZERS)
+        self.pre_shared_walker = SharedWalker(ctx, PRE_SHARED_ANALYZERS)
 
-    def isolated(self, mirs):
-        result = self.isolated_walker.run(mirs)
+        # POST
+        self.post_isolated_walker = IsolatedWalker(ctx, POST_ISOLATED_ANALYZERS)
+        self.post_shared_walker = SharedWalker(ctx, POST_SHARED_ANALYZERS)
+
+    def pre_isolated(self, mirs):
+        result = self.pre_isolated_walker.run(mirs)
         return result_merge(result)
 
-    def run(self, mirs):
-        isole_result = self.isolated(mirs)
-        share_result = self.shared_walker.run(mirs)
+    def post_isolated(self, mirs):
+        result = self.post_isolated_walker.run(mirs)
+        return result_merge(result)
+
+    def pre_shared(self, mirs):
+        result = self.pre_shared_walker.run(mirs)
+        return result_merge(result)
+
+    def post_shared(self, mirs):
+        result = self.post_shared_walker.run(mirs)
+        return result_merge(result)
+
+    def pre_run(self, mirs):
+        isole_result = self.pre_isolated(mirs)
+        share_result = self.pre_shared_walker.run(mirs)
         return result_merge([isole_result, share_result])
+
+    def post_run(self, mirs, pre_result):
+        isole_result = self.post_isolated(mirs)
+        share_result = self.post_shared_walker.run(mirs)
+        return result_merge([isole_result, share_result, pre_result])
