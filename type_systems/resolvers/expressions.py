@@ -327,7 +327,6 @@ class ExpressionResolver:
                 args_type=list(sig.args_type[1:]),
                 self_type=receiver,
                 is_user_defined=sig.is_user_defined,
-                ptr=sig.ptr,
                 function_id=sig.function_id,
             )
 

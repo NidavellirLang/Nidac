@@ -23,7 +23,7 @@ class SymbolTreeBuilder(BaseBuilder):
 
     def resolve_NamedTypeAST(self, ast):
         type_cls = TypeResolver.resolve_simple_type(
-            ast.name, ptr=ast.pointers, is_user_defined=True
+            ast.name, is_user_defined=True
         )
 
         if type_cls is None:

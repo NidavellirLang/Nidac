@@ -13,7 +13,6 @@ from utils import SysArgs
 class Type(TreeReprMixin):
     __children__ = ()
 
-    ptr: int = dc_field(default=0)
     is_user_defined: bool = False
 
     if not SysArgs.verbose_logs:

@@ -328,7 +328,6 @@ class ConstraintSolver:
             class_id=ref.class_id,
             debug_name=ref.debug_name,
             is_user_defined=ref.is_user_defined,
-            ptr=ref.ptr,
         )
         memo[id(ref)] = out
 
@@ -357,7 +356,6 @@ class ConstraintSolver:
             out = ClassType(
                 ref=typ.ref,
                 is_user_defined=typ.is_user_defined,
-                ptr=typ.ptr,
             )
             _memo[id(typ)] = out
 
@@ -370,7 +368,6 @@ class ConstraintSolver:
             out = type(typ)(
                 return_type=NoneType(),
                 is_user_defined=typ.is_user_defined,
-                ptr=typ.ptr,
                 function_id=typ.function_id,
             )
             _memo[id(typ)] = out
