@@ -6,34 +6,38 @@ from typing import Mapping
 
 
 @dataclass(frozen=True, slots=True, repr=False)
-class FrameResult(TreeReprMixin):
-    locals: Mapping[int, EscapeState]
-    returned: frozenset[int]
+class EscapeResult(TreeReprMixin):
+    """Flat escape outcome: ids are symbol ids, plus synthetic ids the
+    analyzer assigned to expression nodes (``expr_ids`` maps ``id(node)``
+    to them, valid while the analyzed tree is alive). Sets are unions
+    over every frame, so they stay correct as module results merge.
+    ``RISKED_UNKNOWN`` ids are folded into ``escaped`` (conservative).
+    """
+
+    escaped: frozenset[int] = frozenset()
+    returned: frozenset[int] = frozenset()
+    expr_ids: Mapping[int, int] = dc_field(default_factory=dict)
 
     def get(self, value_id: int) -> EscapeState:
-        return self.locals.get(value_id, EscapeState.UNKNOWN)
+        if value_id in self.escaped:
+            return EscapeState.ESCAPES
+
+        return EscapeState.NO_ESCAPE
 
     def returns(self, value_id: int) -> bool:
         return value_id in self.returned
 
+    def get_expr_for_node(self, node) -> EscapeState:
+        synth = self.expr_ids.get(id(node))
 
-@dataclass(frozen=True, slots=True, repr=False)
-class EscapeResult(TreeReprMixin):
-    frames: Mapping[int | str, FrameResult]
-
-    def get_frame(self, func_id: int | str) -> FrameResult | None:
-        return self.frames.get(func_id)
-
-    def get(self, func_id: int | str, value_id: int) -> EscapeState:
-        frame = self.get_frame(func_id)
-        if frame is None:
+        if synth is None:
             return EscapeState.UNKNOWN
 
-        return frame.get(value_id)
+        return EscapeState.ESCAPES if synth in self.escaped else EscapeState.NO_ESCAPE
 
-    def returns(self, func_id: int | str, value_id: int) -> bool:
-        frame = self.get_frame(func_id)
-        return frame is not None and frame.returns(value_id)
+    def returns_node_for_node(self, node) -> bool:
+        synth = self.expr_ids.get(id(node))
+        return synth is not None and synth in self.returned
 
 
 @dataclass(frozen=True, slots=True, repr=False)

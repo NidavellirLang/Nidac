@@ -192,6 +192,8 @@ class Rewriter:
         self.changed = False
         self._pending = []
 
+        self._call_intr("__post_init__")
+
         # A list root (e.g. a converter's top-level node list before a
         # module-assembly pass wraps it) rewrites element-wise, exactly
         # like a list field: replacements, Remove and ReplaceMany all
@@ -210,7 +212,10 @@ class Rewriter:
 
         self._check_pending()
 
-        finisher = getattr(self, "on_finished", None)
+        return self._call_intr("on_finished", result)
+
+    def _call_intr(self, name, result=None):
+        finisher = getattr(self, name, None)
 
         if callable(finisher):
             finished = finisher(result)

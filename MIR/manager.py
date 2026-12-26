@@ -21,6 +21,10 @@ class MIRProcessor:
             print("===== MIR Analysis Result =====")
             print(result)
 
+        self.ctx["mir_analyze_result"] = result
+
         module = run_passes(mirs, self.passes, self.ctx)
+
+        del self.ctx["mir_analyze_result"]
 
         return module

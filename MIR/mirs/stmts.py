@@ -6,6 +6,7 @@ from language.types import Type
 from language.magics import MagicKind
 from .base import MIRNode, ParamMIR, StmtMIR, ExprMIR, PreLoweringOnly
 from .exprs import FieldAccessMIR
+from ..storage import MemoryPreference
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -84,6 +85,14 @@ class AssignMIR(StmtMIR):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class StoreMIR(StmtMIR):
+    __children__ = ("value",)
+
+    target: int
+    value: ExprMIR
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class FieldAssignMIR(StmtMIR):
     __children__ = ("target", "value")
 
@@ -104,3 +113,11 @@ class StmtExprMIR(StmtMIR):
     __children__ = ("expr",)
 
     expr: ExprMIR
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class AllocMIR(StmtMIR):
+    target: int
+    kind: MemoryPreference
+    zeroed: bool = True
+    type: Type

@@ -5,6 +5,7 @@ from language.binaryops import BinaryOp
 from language.types import Type
 from language.intrinsics.keys import IntrinsicDefinition
 from .base import MIRNode, ExprMIR, PreLoweringOnly, StmtMIR
+from ..storage import MemoryPreference
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
@@ -84,6 +85,8 @@ class BoundCallMIR(ExprMIR):
 class DataslotCreateMIR(ExprMIR):
     target: int
     type: Type
+
+    mem_strategy: MemoryPreference | None = None
 
 
 @dataclass(slots=True, repr=False, kw_only=True)

@@ -6,7 +6,7 @@ from language.magics import MagicKind
 from language.types import *
 
 from ...mirs import *
-from ...result import EscapeResult, FrameResult, MIRAnalyzerResult
+from ...result import EscapeResult, MIRAnalyzerResult
 
 
 class EscapeAnalyzer:
@@ -33,6 +33,11 @@ class EscapeAnalyzer:
         # only its type (self_type, no receiver value), so calls through
         # a variable resolve ``self`` here, at the definition site.
         self._bound_receivers: dict[int, ExprMIR] = {}
+        # Expression nodes without a symbol id (constants, call results,
+        # loads) get synthetic negative ids so sinks can link them like
+        # variables; keyed by ``id(node)`` for this analysis run.
+        self._expr_ids: dict[int, int] = {}
+        self._next_expr_id = -1
 
     @property
     def _current_frame(self) -> Frame:
@@ -70,6 +75,34 @@ class EscapeAnalyzer:
 
         return None
 
+    def _expr_id(self, node):
+        key = id(node)
+        synth = self._expr_ids.get(key)
+
+        if synth is None:
+            synth = self._next_expr_id
+            self._next_expr_id -= 1
+            self._expr_ids[key] = synth
+            self._current_frame.Unknown(synth)
+
+        return synth
+
+    def _value_id(self, node):
+        """Identity of the value ``node`` produces: the variable id for
+        loads, a synthetic id for everything else (constants, call and
+        load results, created objects)."""
+
+        if node is None:
+            return None
+
+        if isinstance(node, VariableMIR):
+            return node.target
+
+        if isinstance(node, ParamMIR):
+            return node.id
+
+        return self._expr_id(node)
+
     def _resolve_bound_receiver(self, value):
         if isinstance(value, BoundMethodMIR):
             return value.receiver
@@ -100,7 +133,7 @@ class EscapeAnalyzer:
         if receiver is None:
             return None
 
-        return self._get_id(receiver)
+        return self._value_id(receiver)
 
     def _add_equality(
         self,
@@ -152,10 +185,9 @@ class EscapeAnalyzer:
 
     def visit_DeclareMIR(self, node):
         target_id = self._get_id(node)
-        value_id = self._get_id(node.value)
+        value_id = self._value_id(node.value)
 
-        if value_id is not None:
-            self._add_equality(target_id, value_id)
+        self._add_equality(target_id, value_id)
 
         self._record_bound_definition(target_id, node.value)
         self._current_frame.Unknown(target_id)
@@ -165,51 +197,90 @@ class EscapeAnalyzer:
 
     def visit_GlobalDeclareMIR(self, node):
         target_id = self._get_id(node)
-        value_id = self._get_id(node.value)
+        value_id = self._value_id(node.value)
 
-        if value_id is not None:
-            self._add_equality(target_id, value_id)
+        self._add_equality(target_id, value_id)
 
         self._record_bound_definition(target_id, node.value)
         self._current_frame.Escape(target_id)
 
     def visit_AssignMIR(self, node):
         target_id = self._get_id(node)
-        value_id = self._get_id(node.value)
+        value_id = self._value_id(node.value)
 
         self._record_bound_definition(target_id, node.value)
         self._current_frame.Unknown(target_id)
 
-        if value_id is not None:
-            self._add_equality(target_id, value_id)
+        self._add_equality(target_id, value_id)
 
     def visit_GlobalAssignMIR(self, node):
         target_id = self._get_id(node)
-        value_id = self._get_id(node.value)
+        value_id = self._value_id(node.value)
 
         self._record_bound_definition(target_id, node.value)
         self._current_frame.Escape(target_id)
 
-        if value_id is not None:
-            self._add_equality(target_id, value_id)
+        self._add_equality(target_id, value_id)
 
     def visit_FieldAssignMIR(self, node):
-        value_id = self._get_id(node.value)
+        self._current_frame.Escape(self._value_id(node.value))
 
-        if value_id is None:
-            value_id = self._bound_value_receiver_id(node.value)
+        receiver_id = self._bound_value_receiver_id(node.value)
 
-        if value_id is not None:
-            self._current_frame.Escape(value_id)
+        if receiver_id is not None:
+            self._current_frame.Escape(receiver_id)
 
     def visit_ReturnMIR(self, node):
-        value_id = self._get_id(node.value)
+        self._current_frame.returned.add(self._value_id(node.value))
 
-        if value_id is None:
-            value_id = self._bound_value_receiver_id(node.value)
+        receiver_id = self._bound_value_receiver_id(node.value)
 
-        if value_id is not None:
-            self._current_frame.returned.add(value_id)
+        if receiver_id is not None:
+            self._current_frame.returned.add(receiver_id)
+
+    # ------------------
+    # --- Expressions ---
+    # ------------------
+
+    def visit_ConstantMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_BinaryOpMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_FieldAccessMIR(self, node):
+        synth = self._expr_id(node)
+        receiver_id = self._value_id(node.target)
+
+        if receiver_id != synth:
+            self._add_equality(synth, receiver_id)
+
+    def visit_BoundMethodMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_BoundBoxCreate(self, node):
+        synth = self._expr_id(node)
+
+        if node.receiver != synth:
+            self._add_equality(synth, node.receiver)
+
+    def visit_BoundBoxGetReceiver(self, node):
+        synth = self._expr_id(node)
+
+        if node.bound_box != synth:
+            self._add_equality(synth, node.bound_box)
+
+    def visit_BoundBoxGetMethod(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_BoundCallMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_DataslotCreateMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
+    def visit_AllocMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
 
     # --------------------------
     # --- Function Relations ---
@@ -287,20 +358,15 @@ class EscapeAnalyzer:
             )
 
         for call_arg, func_arg in zip(actual_args, fn_args):
-            call_id = self._get_id(call_arg)
-
-            if call_id is None:
-                # Constants and other identity-less args (e.g. literals,
-                # field loads) have nothing to link equality against.
-                continue
-
             self._add_equality(
-                call_id,
+                self._value_id(call_arg),
                 func_arg.id,
                 right_frame=fn_frame,
             )
 
     def visit_CallMIR(self, node):
+        self._current_frame.Unknown(self._expr_id(node))
+
         call_kind, fn = self._resolve_callee(node.callee)
 
         if fn is None:
@@ -333,12 +399,11 @@ class EscapeAnalyzer:
             else:
                 state = escape
 
-            arg_id = self._get_id(arg)
-            if arg_id is not None:
-                self._current_frame.update(arg_id, state)
+            self._current_frame.update(self._value_id(arg), state)
 
     def visit_IntrinsicCallMIR(self, node):
         assert node.intrinsic is not None
+        self._current_frame.Unknown(self._expr_id(node))
         self._link_intrinsic_args(node.args, node.intrinsic.escape)
 
     # ---------------------
@@ -355,6 +420,36 @@ class EscapeAnalyzer:
                 if equality.process():
                     changed = True
 
+    def _resolve_returned(self):
+        # Returned-ness flows along equalities like escape state does:
+        # returning a variable also returns the value it was linked
+        # from (e.g. the constant behind `x = 10; return x`).
+        changed = True
+
+        while changed:
+            changed = False
+
+            for equality in self._equalities:
+                pairs = (
+                    (
+                        equality.left_frame,
+                        equality.left_id,
+                        equality.right_frame,
+                        equality.right_id,
+                    ),
+                    (
+                        equality.right_frame,
+                        equality.right_id,
+                        equality.left_frame,
+                        equality.left_id,
+                    ),
+                )
+
+                for from_frame, from_id, to_frame, to_id in pairs:
+                    if from_id in from_frame.returned and to_id not in to_frame.returned:
+                        to_frame.returned.add(to_id)
+                        changed = True
+
     def _resolve_unknown_states(self):
         for frame in self._frames.values():
             for value_id, state in frame.locals.items():
@@ -363,16 +458,30 @@ class EscapeAnalyzer:
 
     def finalize(self) -> MIRAnalyzerResult:
         self._resolve_equalities()
+        self._resolve_returned()
         self._resolve_unknown_states()
 
-        frames = MappingProxyType(
+        # Flatten every frame into plain id sets; RISKED_UNKNOWN counts
+        # as escaped (conservative for allocation decisions).
+        escaped = frozenset(
+            value_id
+            for frame in self._frames.values()
+            for value_id, state in frame.locals.items()
+            if state is EscapeState.ESCAPES or state is EscapeState.RISKED_UNKNOWN
+        )
+        returned = frozenset().union(
+            *(frame.returned for frame in self._frames.values())
+        ) if self._frames else frozenset()
+        expr_ids = MappingProxyType(
             {
-                func_id: FrameResult(
-                    locals=MappingProxyType(frame.locals.copy()),
-                    returned=frozenset(frame.returned),
-                )
-                for func_id, frame in self._frames.items()
+                node_key: synth
+                for node_key, synth in self._expr_ids.items()
+                if any(synth in frame.locals for frame in self._frames.values())
             }
         )
 
-        return MIRAnalyzerResult(escape=EscapeResult(frames=frames))
+        return MIRAnalyzerResult(
+            escape=EscapeResult(
+                escaped=escaped, returned=returned, expr_ids=expr_ids
+            )
+        )
