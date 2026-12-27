@@ -422,13 +422,18 @@ class EscapeAnalyzer:
     def _resolve_returned(self):
         # Returned-ness flows along equalities like escape state does:
         # returning a variable also returns the value it was linked
-        # from (e.g. the constant behind `x = 10; return x`).
+        # from (e.g. the constant behind `x = 10; return x`). Only
+        # within a frame, though: a param returned to its caller does
+        # not make the caller's argument "returned" in the caller.
         changed = True
 
         while changed:
             changed = False
 
             for equality in self._equalities:
+                if equality.left_frame is not equality.right_frame:
+                    continue
+
                 pairs = (
                     (
                         equality.left_frame,
