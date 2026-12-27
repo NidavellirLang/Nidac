@@ -498,9 +498,17 @@ def run_passes(root, passes, ctx=None):
     Each pass rewrites the tree in place; the pass's result replaces the root,
     so a pre-order pass may swap the root itself.
     """
+    if isinstance(passes, (list, tuple)):
+        for pass_ in passes:
+            rewriter = pass_() if isinstance(pass_, type) else pass_
+            root = rewriter.run(root, ctx)
 
-    for pass_ in passes:
-        rewriter = pass_() if isinstance(pass_, type) else pass_
+            if root is None:
+                raise RewriteContractError(
+                    f"{type(rewriter).__name__} removed the root node"
+                )
+    else:
+        rewriter = passes() if isinstance(passes, type) else passes
         root = rewriter.run(root, ctx)
 
         if root is None:

@@ -1,9 +1,8 @@
-from utils.rewriter import run_passes
 from utils import SysArgs
 
 from .analyses import AnalyzeWalkers
 from .initial.converter import MIRConverter
-from .passes import PRE_PASSES, POST_PASSES
+from .passes import PASSES
 
 
 class MIRProcessor:
@@ -12,36 +11,35 @@ class MIRProcessor:
         self.ctx.setdefault("mir_index", {})
         self.lower = MIRConverter(ctx)
 
-        self.pre_passes = PRE_PASSES
-        self.post_passes = POST_PASSES
+        self.passes = PASSES
 
         self.analyzer = AnalyzeWalkers(ctx)
+        self.analyze_cache = {}
 
-    def pre_pass(self, mirs):
-        pre_result = self.analyzer.pre_run(mirs)
-        self.ctx["mir_analyze_result"] = pre_result
+    def run_pass(self, mirs):
+        for pas in self.passes:
+            instance = pas() if isinstance(pas, type) else pas
 
-        return run_passes(mirs, self.pre_passes, self.ctx)
+            shared_specs = getattr(instance, "_shared_analyzers", ())
+            isolated_specs = getattr(instance, "_isolated_analyzers", ())
 
-    def post_pass(self, pre_mirs, pre_result):
-        post_result = self.analyzer.post_run(pre_mirs, pre_result)
-        self.ctx["mir_analyze_result"] = post_result
+            if shared_specs or isolated_specs:
+                self.ctx["mir_analyze_result"] = self.analyzer.run_analyze(
+                    shared_specs, isolated_specs, mirs, self.analyze_cache
+                )
 
-        return run_passes(pre_mirs, self.post_passes, self.ctx)
+            mirs = instance.run(mirs, self.ctx)
+
+        return mirs
 
     def run(self, hirs):
         mirs = self.lower.lower_module(hirs)
-        pre_mirs = self.pre_pass(mirs)
-        pre_result = self.ctx["mir_analyze_result"]
+        result = self.run_pass(mirs)
+
         if SysArgs.dump_mir_analysis_result:
-            print("===== MIR Pre Analysis Result =====")
-            print(pre_result)
+            print("===== MIR Analysis Result =====")
+            print(self.ctx.get("mir_analyze_result"))
 
-        post_mirs = self.post_pass(pre_mirs, pre_result)
-        if SysArgs.dump_mir_analysis_result:
-            print("===== MIR Pre Analysis Result =====")
-            print(self.ctx["mir_analyze_result"])
+        self.ctx.pop("mir_analyze_result", None)
 
-        del self.ctx["mir_analyze_result"]
-
-        return post_mirs
+        return result

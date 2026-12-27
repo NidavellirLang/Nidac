@@ -2,8 +2,7 @@ from dataclasses import fields
 
 from utils import Walker, MultiWalker, iter_children
 from ..result import MIRAnalyzerResult
-from .isolated import PRE_ISOLATED_ANALYZERS, POST_ISOLATED_ANALYZERS
-from .shared import PRE_SHARED_ANALYZERS, POST_SHARED_ANALYZERS
+from .analyze import AnalyzerConfig
 
 
 def result_merge(results):
@@ -30,7 +29,10 @@ class SharedWalker(MultiWalker):
         super().__init__()
         self.ctx = ctx
 
-        self.processor_instances = tuple(cls(ctx) for cls in processors)
+        self.processor_instances = tuple(
+            cls(self.ctx) if isinstance(cls, type) else cls for cls in processors
+        )
+        self.results_by_cls = {}
 
     def _targets(self):
         return self.processor_instances
@@ -87,6 +89,7 @@ class SharedWalker(MultiWalker):
                         r, MIRAnalyzerResult
                     ), "WalkerContractError, finalize must return MIRAnalyzerResult"
 
+                    self.results_by_cls[type(target)] = r
                     results.append(r)
 
         return result_merge(results)
@@ -97,7 +100,9 @@ class IsolatedWalk(Walker):
         super().__init__()
         self.ctx = ctx
 
-        self.processor_instance = processor(ctx)
+        self.processor_instance = (
+            processor(ctx) if isinstance(processor, type) else processor
+        )
 
     def _targets(self):
         return (self.processor_instance,)
@@ -145,60 +150,95 @@ class IsolatedWalk(Walker):
             return finalize()
 
 
-class IsolatedWalker:
-    def __init__(self, ctx, processors):
-        self.ctx = ctx
-
-        self.isolated_instances = [IsolatedWalk(ctx, cls) for cls in processors]
-
-    def run(self, mirs):
-        results = []
-        for analyzer in self.isolated_instances:
-            r = analyzer.run(mirs)
-            if r is not None:
-                assert isinstance(
-                    r, MIRAnalyzerResult
-                ), "WalkerContractError, finalize must return MIRAnalyzerResult"
-
-                results.append(r)
-
-        return results
-
-
 class AnalyzeWalkers:
     def __init__(self, ctx):
         self.ctx = ctx
 
-        # PRE
-        self.pre_isolated_walker = IsolatedWalker(ctx, PRE_ISOLATED_ANALYZERS)
-        self.pre_shared_walker = SharedWalker(ctx, PRE_SHARED_ANALYZERS)
+    @staticmethod
+    def _normalize(analyzers):
+        normalized = []
 
-        # POST
-        self.post_isolated_walker = IsolatedWalker(ctx, POST_ISOLATED_ANALYZERS)
-        self.post_shared_walker = SharedWalker(ctx, POST_SHARED_ANALYZERS)
+        for analyzer in analyzers:
+            use_cache = False
 
-    def pre_isolated(self, mirs):
-        result = self.pre_isolated_walker.run(mirs)
-        return result_merge(result)
+            if isinstance(analyzer, AnalyzerConfig):
+                use_cache = analyzer.cache
+                analyzer = analyzer.analyzer
 
-    def post_isolated(self, mirs):
-        result = self.post_isolated_walker.run(mirs)
-        return result_merge(result)
+            cls = analyzer if isinstance(analyzer, type) else type(analyzer)
+            normalized.append((cls, analyzer, use_cache))
 
-    def pre_shared(self, mirs):
-        result = self.pre_shared_walker.run(mirs)
-        return result_merge(result)
+        return normalized
 
-    def post_shared(self, mirs):
-        result = self.post_shared_walker.run(mirs)
-        return result_merge(result)
+    @staticmethod
+    def _cached_result(cls, use_cache, cache):
+        if use_cache and cls in cache:
+            return cache[cls]
 
-    def pre_run(self, mirs):
-        isole_result = self.pre_isolated(mirs)
-        share_result = self.pre_shared_walker.run(mirs)
-        return result_merge([isole_result, share_result])
+        return None
 
-    def post_run(self, mirs, pre_result):
-        isole_result = self.post_isolated(mirs)
-        share_result = self.post_shared_walker.run(mirs)
-        return result_merge([isole_result, share_result, pre_result])
+    def _run_shared(self, analyzers, mirs, cache):
+        pending = []
+        results = []
+
+        for cls, analyzer, use_cache in analyzers:
+            cached = self._cached_result(cls, use_cache, cache)
+
+            if cached is not None:
+                results.append(cached)
+            else:
+                pending.append((cls, analyzer, use_cache))
+
+        if not pending:
+            return results
+
+        walker = SharedWalker(
+            self.ctx,
+            [analyzer for _, analyzer, _ in pending],
+        )
+
+        results.append(walker.run(mirs))
+
+        for cls, _, use_cache in pending:
+            if use_cache and cls in walker.results_by_cls:
+                cache[cls] = walker.results_by_cls[cls]
+
+        return results
+
+    def _run_isolated(self, analyzers, mirs, cache):
+        results = []
+
+        for cls, analyzer, use_cache in analyzers:
+            cached = self._cached_result(cls, use_cache, cache)
+
+            if cached is not None:
+                results.append(cached)
+                continue
+
+            result = IsolatedWalk(self.ctx, analyzer).run(mirs)
+
+            if result is None:
+                continue
+
+            assert isinstance(
+                result, MIRAnalyzerResult
+            ), "WalkerContractError, finalize must return MIRAnalyzerResult"
+
+            if use_cache:
+                cache[cls] = result
+
+            results.append(result)
+
+        return results
+
+    def run_analyze(self, shared_analyzers, isolated_analyzers, mirs, cache=None):
+        if cache is None:
+            cache = {}
+
+        shared = self._normalize(shared_analyzers)
+        isolated = self._normalize(isolated_analyzers)
+
+        results = self._run_shared(shared, mirs, cache)
+        results.extend(self._run_isolated(isolated, mirs, cache))
+
+        return result_merge(results)
