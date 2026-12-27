@@ -255,6 +255,21 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
             )
         )
 
+    def _create_custom_alloc_dataslot(self, call, initializer):
+        create = self._create_mir(
+            DeclareMIR,
+            target=self.id_alloc(),
+            value=self._create_mir(
+                DataslotCreateMIR,
+                target=initializer.id,
+                type=initializer.type,
+            ),
+            type=call.callee.type,
+        )
+        call.args.insert(0, self._load(create.target, create.type))
+        call.callee = self._load(initializer.id, initializer.type)
+        return Lift((create,), call)
+
     # --------------------------
     # -------- Methods ---------
     # --------------------------
@@ -291,21 +306,6 @@ class ClassLoweringPass(VisitDispatcher, Rewriter):
                 *methods,
             ]
         )
-
-    def _create_custom_alloc_dataslot(self, call, initializer):
-        create = self._create_mir(
-            DeclareMIR,
-            target=self.id_alloc(),
-            value=self._create_mir(
-                DataslotCreateMIR,
-                target=initializer.id,
-                type=initializer.type,
-            ),
-            type=call.callee.type,
-        )
-        call.args.insert(0, self._load(create.target, create.type))
-        call.callee = self._load(initializer.id, initializer.type)
-        return Lift((create,), call)
 
     def visit_CallMIR(self, node):
         callee_type = node.callee.type
