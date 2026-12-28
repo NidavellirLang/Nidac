@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field as dc_field
-from typing import ClassVar
 
 from utils.tree_utils import TreeReprMixin
 from utils.traversal import Child

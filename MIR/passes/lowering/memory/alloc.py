@@ -4,10 +4,10 @@ from language.states.escape import EscapeState
 from language.types import *
 from ....mirs import *
 from ....storage import MemoryPreference
-from ....analyses import require_analyzer, EscapeAnalyzer
+from ....analyses import require_analyzer, EscapeAnalyzer, LifetimeAnalyzer
 
 
-@require_analyzer(EscapeAnalyzer)
+@require_analyzer((EscapeAnalyzer, LifetimeAnalyzer))
 class AllocationPass(VisitDispatcher, Rewriter):
     targets = (ConstantMIR, DataslotCreateMIR)
     statement_types = (StmtMIR,)

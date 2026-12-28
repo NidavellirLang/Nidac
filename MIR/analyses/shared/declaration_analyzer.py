@@ -29,6 +29,7 @@ class DeclarationAnalyzer:
             self.required_declarations.add(node.target)
 
     def finalize(self):
+        assert 0
         return MIRAnalyzerResult(
             declare=DeclareResult(frozenset(self.required_declarations))
         )

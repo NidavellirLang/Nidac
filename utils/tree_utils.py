@@ -38,6 +38,8 @@ _BLUE = "\033[34m"
 
 
 def _colors_enabled() -> bool:
+    if SysArgs.disable_colors:
+        return False
     return getattr(sys.stdout, "isatty", lambda: False)()
 
 
@@ -230,8 +232,7 @@ class TreeReprMixin:
             connector = "└── " if last else "├── "
             child_prefix = prefix + ("    " if last else "│   ")
             head = (
-                f"{cls._tree_guides(prefix, connector)}"
-                f"{_paint(str(key), _BLUE)}: "
+                f"{cls._tree_guides(prefix, connector)}" f"{_paint(str(key), _BLUE)}: "
             )
 
             if cls._tree_is_node(item):

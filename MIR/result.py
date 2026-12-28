@@ -1,8 +1,13 @@
+from __future__ import annotations
+
 from utils.tree_utils import TreeReprMixin
 from dataclasses import dataclass, field as dc_field
 from language.states.escape import EscapeState
 
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
+
+if TYPE_CHECKING:
+    from .analyses.shared.use_def_keys import DefinitionKey
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -46,6 +51,11 @@ class LifetimeResult(TreeReprMixin):
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class UseDefResult(TreeReprMixin):
+    defs: Mapping[int, tuple[DefinitionKey, ...]] = dc_field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class DeclareResult(TreeReprMixin):
     required_declarations: frozenset[int]
 
@@ -60,4 +70,5 @@ class MIRAnalyzerResult(TreeReprMixin):
     escape: EscapeResult | None = None
     lifetime: LifetimeResult | None = None
     declare: DeclareResult | None = None
+    usedef: UseDefResult | None = None
     bound_method: BoundMethodRessult | None = None

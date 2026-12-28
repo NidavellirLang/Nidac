@@ -1,8 +1,5 @@
 from dataclasses import dataclass
 
-from .isolated import ISOLATED_ANALYZERS
-from .shared import SHARED_ANALYZERS
-
 
 @dataclass(slots=True, frozen=True)
 class AnalyzerConfig:
@@ -11,6 +8,9 @@ class AnalyzerConfig:
 
 
 def add_analyzer_to_class(shared, isolated, analyzer):
+    from .isolated import ISOLATED_ANALYZERS
+    from .shared import SHARED_ANALYZERS
+
     if not isinstance(analyzer, AnalyzerConfig):
         analyzer = AnalyzerConfig(analyzer)
 

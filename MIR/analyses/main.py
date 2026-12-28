@@ -235,10 +235,80 @@ class AnalyzeWalkers:
         if cache is None:
             cache = {}
 
-        shared = self._normalize(shared_analyzers)
-        isolated = self._normalize(isolated_analyzers)
+        nodes = {}
+        deps = {}
 
-        results = self._run_shared(shared, mirs, cache)
-        results.extend(self._run_isolated(isolated, mirs, cache))
+        def add(analyzer, kind):
+            cls, analyzer_obj, use_cache = self._normalize([analyzer])[0]
+
+            existing = nodes.get(cls)
+
+            if existing is not None:
+                if use_cache:
+                    existing[2] = True
+
+                return cls
+
+            nodes[cls] = [cls, analyzer_obj, use_cache, kind]
+            deps[cls] = []
+
+            for dep in getattr(cls, "_shared_analyzers", ()):
+                deps[cls].append(add(dep, "shared"))
+
+            for dep in getattr(cls, "_isolated_analyzers", ()):
+                deps[cls].append(add(dep, "isolated"))
+
+            return cls
+
+        for analyzer in shared_analyzers:
+            add(analyzer, "shared")
+
+        for analyzer in isolated_analyzers:
+            add(analyzer, "isolated")
+
+        results = []
+        done = set()
+        remaining = dict(nodes)
+
+        while remaining:
+            layer = [
+                entry
+                for cls, entry in remaining.items()
+                if all(dep in done for dep in deps[cls])
+            ]
+
+            if not layer:
+                names = ", ".join(cls.__name__ for cls in remaining)
+                raise ValueError(f"Cyclic analyzer dependencies: {names}")
+
+            layer_results = self._run_shared(
+                [
+                    (cls, analyzer, use_cache)
+                    for cls, analyzer, use_cache, kind in layer
+                    if kind == "shared"
+                ],
+                mirs,
+                cache,
+            )
+            layer_results.extend(
+                self._run_isolated(
+                    [
+                        (cls, analyzer, use_cache)
+                        for cls, analyzer, use_cache, kind in layer
+                        if kind == "isolated"
+                    ],
+                    mirs,
+                    cache,
+                )
+            )
+
+            results.extend(layer_results)
+
+            if layer_results:
+                self.ctx["mir_analyze_result"] = result_merge(results)
+
+            for cls, _analyzer, _use_cache, _kind in layer:
+                done.add(cls)
+                del remaining[cls]
 
         return result_merge(results)

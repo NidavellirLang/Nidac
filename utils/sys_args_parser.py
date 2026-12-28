@@ -218,6 +218,12 @@ class SysArgsClass:
         )
 
         parser.add_argument(
+            "--disable-colors",
+            action="store_true",
+            help="Disable colors in output",
+        )
+
+        parser.add_argument(
             "--log-set-sym-attr",
             nargs="+",
             default=[],
