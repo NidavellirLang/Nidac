@@ -62,13 +62,23 @@ class UseDefAnalyzer:
         self._define(node.id, node)
 
     def visit_DeclareMIR(self, node):
+        self._use_in(node.value)
         self._define(node.target, node)
 
     def visit_DeclareOnlyMIR(self, node):
         self._define(node.target, node)
 
     def visit_GlobalDeclareMIR(self, node):
+        self._use_in(node.value)
         self._define(node.target, node)
+
+    def visit_AllocMIR(self, node):
+        self._define(node.target, node)
+
+    def visit_StoreMIR(self, node):
+        # AllocMIR already defines the id; StoreMIR only initializes
+        # that storage, so it records value uses but is not a new def.
+        self._use_in(node.value)
 
     def visit_GlobalAssignMIR(self, node):
         self._use_in(node.value)
