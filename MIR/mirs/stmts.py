@@ -121,3 +121,9 @@ class AllocMIR(StmtMIR):
     kind: MemoryPreference
     zeroed: bool = True
     type: Type
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class FreeMIR(StmtMIR):
+    address: ExprMIR
+    kind: MemoryPreference

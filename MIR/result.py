@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Mapping
 
 if TYPE_CHECKING:
     from .analyses.shared.use_def_keys import DefinitionKey
+    from .analyses.isolated.lifetime_keys import ReservedMemState
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -47,12 +48,55 @@ class EscapeResult(TreeReprMixin):
 
 @dataclass(frozen=True, slots=True, repr=False)
 class LifetimeResult(TreeReprMixin):
-    pass
+    """Snapshot of allocation lifetimes: ``memstate`` maps allocation
+    ids to their alloc/after-free node ptrs and ref counts;
+    ``references`` maps still-bound variable ids to allocations.
+    """
+
+    memstate: Mapping[int, ReservedMemState] = dc_field(default_factory=dict)
+    references: Mapping[int, int] = dc_field(default_factory=dict)
+
+    def get(self, allocation_id: int) -> ReservedMemState | None:
+        return self.memstate.get(allocation_id)
+
+    def is_free(self, allocation_id: int) -> bool:
+        state = self.get(allocation_id)
+
+        return state is not None and state.after_free is not None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
 class UseDefResult(TreeReprMixin):
     defs: Mapping[int, tuple[DefinitionKey, ...]] = dc_field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class AliasResult(TreeReprMixin):
+    """Snapshot mapping variable ids to candidate root (allocation)
+    ids, in bind-history order (may-alias). ``resolve`` follows
+    chains and flattens candidates; unknown ids resolve to
+    themselves. Flow-insensitive: which candidate is active at a
+    given use is lifetime's business, not decided here.
+    """
+
+    aliases: Mapping[int, tuple[int, ...]] = dc_field(default_factory=dict)
+
+    def resolve(self, value_id: int, _seen=None) -> tuple[int, ...]:
+        if _seen is None:
+            _seen = set()
+
+        if value_id in _seen or value_id not in self.aliases:
+            return (value_id,)
+
+        _seen = _seen | {value_id}
+        roots = []
+
+        for root in self.aliases[value_id]:
+            for resolved in self.resolve(root, _seen):
+                if resolved not in roots:
+                    roots.append(resolved)
+
+        return tuple(roots)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -71,4 +115,5 @@ class MIRAnalyzerResult(TreeReprMixin):
     lifetime: LifetimeResult | None = None
     declare: DeclareResult | None = None
     usedef: UseDefResult | None = None
+    alias: AliasResult | None = None
     bound_method: BoundMethodRessult | None = None
