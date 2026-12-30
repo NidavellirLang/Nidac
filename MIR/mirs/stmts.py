@@ -127,3 +127,12 @@ class AllocMIR(StmtMIR):
 class FreeMIR(StmtMIR):
     address: ExprMIR
     kind: MemoryPreference
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class IfMIR(StmtMIR):
+    __children__ = ("condition", "then", "false")
+
+    condition: ExprMIR
+    then: list[StmtMIR] = dc_field(default_factory=list)
+    false: list[StmtMIR] = dc_field(default_factory=list)

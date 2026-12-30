@@ -87,24 +87,19 @@ class IRGen(Walker):
         lk = self.get_lk(ast)
         return lk.name
 
-    def _translate_sym_to_ir(self, sym: AssignSymbol | MergeAssignmentSymbol):
-        if isinstance(sym, MergeAssignmentSymbol) and sym.merge_sym is not None:
-            return self._translate_sym_to_ir(sym.merge_sym)
-        else:
-            return AssignIR(
-                target=IdentifierIR(name=sym.name),
-                value=NoneIR(air=True),
-                type=sym.type,
-            )
-
     def _create_if_merges(self, merge_syms):
         merges = []
-        for merge in merge_syms:
-            if merge.merge_sym.parent_assign is not None:
-                continue
 
-            merges.append(self._translate_sym_to_ir(merge))
-        # return [self._translate_sym_to_ir(sym) for sym in merge_syms]
+        for merge in merge_syms:
+            declared = merge.merge_sym.declared
+
+            merges.append(
+                DeclareOnlyIR(
+                    target=IdentifierIR(name=merge.debug_name),
+                    type=declared.type,
+                )
+            )
+
         return merges
 
     # ---------------------
@@ -123,6 +118,13 @@ class IRGen(Walker):
         )
 
         if isinstance(lk, DeclareSymbol):
+            if lk.value is None:
+                return DeclareOnlyIR(
+                    target=target,
+                    type=lk.type,
+                    node_id=self.get_id(ast),
+                )
+
             return DeclareIR(
                 target=target,
                 type=lk.type,
@@ -208,6 +210,10 @@ class IRGen(Walker):
 
         return BlockIR(body=body, node_id=self.get_id(ast))
 
+    def gen_ElseAST(self, ast):
+        body = self.gen_stmts(ast.body)
+        return ElseIR(body=body, node_id=self.get_id(ast))
+
     def gen_ElifAST(self, ast):
         cond = self.gen_expr(ast.cond)
         body = self.gen_stmts(ast.body)
@@ -221,20 +227,25 @@ class IRGen(Walker):
         body = self.gen_stmts(ast.body)
         elifs = self.gen_stmts(ast.elifs)
 
-        else_body_irs = (
-            self.gen_stmt(ast.else_body) if ast.else_body is not None else None
+        elses = (
+            self.gen_stmt(ast.elses)
+            if ast.elses is not None and ast.elses.body
+            else None
         )
         If = IfIR(
             cond=cond,
             body=body,
             elifs=elifs,
-            else_body=else_body_irs,
-            if_sym=lk,
+            elses=elses,
             node_id=self.get_id(ast),
         )
+
         merges = self._create_if_merges(lk.merges)
-        body = [*merges, If]
-        return BlockIR(body=body, node_id=self.get_id(ast))
+
+        if merges:
+            return BlockIR(body=[*merges, If], node_id=self.get_id(ast))
+
+        return If
 
     def gen_ClassAST(self, ast):
         name = ast.name

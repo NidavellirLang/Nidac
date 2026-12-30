@@ -1,6 +1,6 @@
 from enum import Enum, auto
 
-from AST.base import ClassAST, FunctionAST
+from AST.base import ClassAST, FunctionAST, IfAST
 
 
 class ScopeType(Enum):
@@ -8,6 +8,7 @@ class ScopeType(Enum):
     FUNCTION = auto()
     CLASS = auto()
     BLOCK = auto()
+    IF = auto()
 
 
 def scope_type_of(node):
@@ -18,5 +19,8 @@ def scope_type_of(node):
 
     if isinstance(node, ClassAST):
         return ScopeType.CLASS
+
+    if isinstance(node, IfAST):
+        return ScopeType.IF
 
     return ScopeType.BLOCK

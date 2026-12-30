@@ -196,3 +196,15 @@ class StatementBuilder(BaseBuilder):
         self.symbol_table.define_class_in_parent(childs.name.name, node.node_id, symbol)
 
         return symbol
+
+    @v_args(childs=True)
+    def visit_ElseAST(self, node, childs):
+        return self.create(ElseSymbol, node, **childs)
+
+    @v_args(childs=True)
+    def visit_ElifAST(self, node, childs):
+        return self.create(ElifSymbol, node, **childs)
+
+    @v_args(childs=True)
+    def visit_IfAST(self, node, childs):
+        return self.create(IfSymbol, node, **childs)

@@ -4,6 +4,7 @@ from utils.traversal import Parent, Traversal, iter_children
 from utils.walker import MultiWalker
 
 from .pipeline import DEFAULT_PRE, DEFAULT_TRAVERSAL, DEFAULT_POST
+from .passes.merge_passer import MergePasser
 from .symbol_tree.builders.statements import StatementBuilder
 
 
@@ -120,16 +121,19 @@ class SymbolWalkVisitor(MultiWalker):
 
 class Visitor:
     def __init__(self, ctx):
+        self.ctx = ctx
         self.symbol_table = SymbolTableManager()
         ctx["symbol_table"] = self.symbol_table
 
         self.pre = ASTWalkVisitor(ctx)
         self.traversal = ASTBottomUpVisitor(ctx)
+        self.passer = MergePasser()
         self.post = SymbolWalkVisitor(ctx)
 
     def run(self, ast):
         self.pre.run(ast)
         symbol_tree = self.traversal.run(ast)
+        symbol_tree = self.passer.run(symbol_tree, self.ctx)
         self.post.run(symbol_tree)
 
         return self.symbol_table, symbol_tree

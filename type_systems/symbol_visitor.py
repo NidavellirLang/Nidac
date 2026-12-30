@@ -1,6 +1,7 @@
 from utils.traversal import Parent, Traversal, vc_args
 from utils import SysArgs
 from utils.errors import *
+from semantic.symbol_types import MergeAssignmentSymbol
 from .query import QueryEngine, QueryKind, QueryKey
 from .resolvers import RESOLVERS
 from language.types import *
@@ -28,6 +29,12 @@ class TypeDefVisitor:
         )
 
         self.finalize_waiters.append(sym)
+
+        if isinstance(sym, MergeAssignmentSymbol) and sym.merge_sym is not None:
+            declared = sym.merge_sym.declared
+
+            if declared is not None:
+                self.finalize_waiters.append(declared)
 
     def finalize_symbols(self):
         for sym in self.finalize_waiters:

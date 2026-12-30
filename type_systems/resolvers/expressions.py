@@ -361,6 +361,9 @@ class ExpressionResolver:
     def GlobalAssignSymbol(self, q, s):
         return self.AssignSymbol(q, s)
 
+    def MergeAssignmentSymbol(self, q, s):
+        return self.AssignSymbol(q, s.merge_sym)
+
     def resolve_expression(self, engine, symbol):
         sym_type = type(symbol)
         if sym_type in self.IGNORED:

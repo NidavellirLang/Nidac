@@ -79,3 +79,24 @@ class StmtWalker:
     def visit_StmtExprIR(self, node):
         expr = self.lower_expr(node.expr)
         return StmtExprMIR(expr=expr)
+
+    def _lower_elif(self, elifs, elses):
+        if not elifs:
+            return self.lower_suite(elses.body) if elses is not None else []
+
+        current = elifs[0]
+
+        return [
+            IfMIR(
+                condition=self.lower_expr(current.cond),
+                then=self.lower_suite(current.body),
+                false=self._lower_elif(elifs[1:], elses),
+            )
+        ]
+
+    def visit_IfIR(self, node):
+        return IfMIR(
+            condition=self.lower_expr(node.cond),
+            then=self.lower_suite(node.body),
+            false=self._lower_elif(node.elifs, node.elses),
+        )

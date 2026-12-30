@@ -179,13 +179,12 @@ class IRImport(StmtIR):
 @dataclass(slots=True, kw_only=True, repr=False)
 class IfIR(StmtIR):
     __scope__ = True
-    __children__ = ("cond", "body", "elifs", Child("else_body", optional=True))
+    __children__ = ("cond", "body", "elifs", Child("elses", optional=True))
 
     cond: ExprIR
     body: list[StmtIR] = dc_field(default_factory=list)
     elifs: list[ElifIR] = dc_field(default_factory=list)
-    else_body: BlockIR = None
-    if_sym: IfIR = None
+    elses: ElseIR = None
 
 
 @dataclass(slots=True, kw_only=True, repr=False)
@@ -194,6 +193,14 @@ class ElifIR(StmtIR):
     __children__ = ("cond", "body")
 
     cond: ExprIR
+    body: list[StmtIR] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
+class ElseIR(StmtIR):
+    __scope__ = True
+    __children__ = ("body",)
+
     body: list[StmtIR] = dc_field(default_factory=list)
 
 

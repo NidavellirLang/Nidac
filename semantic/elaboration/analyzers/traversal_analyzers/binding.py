@@ -68,6 +68,12 @@ class BindingAnalyzer(BaseBuilder):
                 variable.line,
             )
 
+        if isinstance(lk, UnavailableSymbol):
+            raise NidavellirNameError(
+                lk.why,
+                variable.line,
+            )
+
         return lk
 
     def _get_call_target(self, name):

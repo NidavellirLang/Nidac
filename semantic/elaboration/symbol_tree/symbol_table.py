@@ -91,6 +91,13 @@ class Scope:
             if not ishashable(name):
                 return None
 
+            # Bodies register into the IF scope; elif/else scopes are
+            # its children, so lookups from them must skip it or they
+            # would see sibling-branch declarations.
+            if scope is not self and scope.scope_type is ScopeType.IF:
+                scope = scope.parent
+                continue
+
             symbol = getattr(scope.registry, category).get(name)
             if symbol is not None:
                 return symbol

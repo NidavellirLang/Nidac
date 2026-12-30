@@ -25,7 +25,7 @@ class BaseBuilder:
 
     def get_lk(self, ast):
         node_id = self.get_id(ast)
-        return self.symbol_table.get_symbol(node_id)
+        return self.symbol_table.lookup_symbol_id(node_id)
 
     def create(self, symbol, ast, register=True, **kw):
         result = symbol(ast_node=ast, **kw)

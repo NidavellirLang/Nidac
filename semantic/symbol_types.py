@@ -314,22 +314,29 @@ class UnavailableSymbol(Symbol):
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
+class ElifSymbol(Symbol):
+    __children__ = ("cond", "body")
+
+    cond: Symbol
+    body: list[Symbol] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
+class ElseSymbol(Symbol):
+    __children__ = ("body",)
+
+    body: list[Symbol] = dc_field(default_factory=list)
+
+
+@dataclass(slots=True, repr=False, kw_only=True)
 class IfSymbol(Symbol):
     __children__ = ("cond", "body", "elifs", Child("elses", optional=True), "merges")
 
     cond: Symbol
     body: list[Symbol]
     elifs: list[ElifSymbol] = dc_field(default_factory=list)
-    elses: list[Symbol] | None = None
+    elses: ElseSymbol = dc_field(default_factory=ElseSymbol)
     merges: list[MergeAssignmentSymbol] = dc_field(default_factory=list)
-
-
-@dataclass(slots=True, repr=False, kw_only=True)
-class ElifSymbol(Symbol):
-    __children__ = ("cond", "body")
-
-    cond: Symbol
-    body: list[Symbol] = dc_field(default_factory=list)
 
 
 @dataclass(slots=True, repr=False, kw_only=True)
