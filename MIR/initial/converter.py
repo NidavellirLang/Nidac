@@ -38,6 +38,11 @@ class MIRConverter(*CONVERTERS, Walker):
         return sym
 
     def _register(self, node):
+        if isinstance(node, list):
+            # BlockIR lowers to a list; its children were already
+            # registered by their own lower_stmt calls in lower_suite.
+            return node
+
         if isinstance(node, FunctionMIR):
             self.index.setdefault(node.id, node)
 
@@ -53,13 +58,23 @@ class MIRConverter(*CONVERTERS, Walker):
         return node
 
     def lower_stmt(self, node):
+        # A BlockIR lowers to a list[StmtMIR]; every other statement
+        # lowers to a single StmtMIR. Suites flatten lists (see below).
         return self._register(self.dispatch(node, kind="statement"))
 
     def lower_suite(self, nodes):
-        return [self.lower_stmt(node) for node in nodes]
+        stmts = []
+        for node in nodes:
+            lowered = self.lower_stmt(node)
+            assert lowered is not None
+            if isinstance(lowered, list):
+                stmts.extend(lowered)
+            else:
+                stmts.append(lowered)
+        return stmts
 
     def lower_expr(self, node):
         return self._register(self.dispatch(node, kind="expression"))
 
     def lower_module(self, hirs):
-        return [self.lower_stmt(hir) for hir in hirs]
+        return self.lower_suite(hirs)

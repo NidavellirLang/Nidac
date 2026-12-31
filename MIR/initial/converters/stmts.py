@@ -100,3 +100,9 @@ class StmtWalker:
             then=self.lower_suite(node.body),
             false=self._lower_elif(node.elifs, node.elses),
         )
+
+    def visit_BlockIR(self, node):
+        # BlockIR (bare block / if-merges in HIR) is a transparent
+        # grouping: there is no BlockMIR, so lower it to a flat stmt
+        # list and let the enclosing suite extend with it.
+        return self.lower_suite(node.body)

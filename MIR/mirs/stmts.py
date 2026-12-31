@@ -131,6 +131,7 @@ class FreeMIR(StmtMIR):
 
 @dataclass(slots=True, repr=False, kw_only=True)
 class IfMIR(StmtMIR):
+    __scope__ = True
     __children__ = ("condition", "then", "false")
 
     condition: ExprMIR

@@ -22,7 +22,7 @@ class AliasAnalyzer:
         elif target_id in self._allocs:
             return [target_id]
 
-        assert 0
+        assert 0, node
 
     def _resolve(self, target_id, value):
         roots = self._value_resolver(value)
