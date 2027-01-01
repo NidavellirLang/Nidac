@@ -5,6 +5,7 @@ from dataclasses import dataclass, field as dc_field
 from language.types import Type
 from language.magics import MagicKind
 from .base import MIRNode, ParamMIR, StmtMIR, ExprMIR, PreLoweringOnly
+from .blocks import BlockMIR
 from .exprs import FieldAccessMIR
 from ..storage import MemoryPreference
 
@@ -19,6 +20,25 @@ class FunctionMIR(StmtMIR):
     body: list[StmtMIR] = dc_field(default_factory=list)
 
     type: Type
+    is_main: bool = False
+
+
+@dataclass(slots=True, kw_only=True, repr=False)
+class FunctionCFGMIR(StmtMIR):
+    __scope__ = True
+    __children__ = ("args", "blocks")
+
+    # Alias of a ``blocks`` member, captured at function-scope entry;
+    # rendered header-only.
+    _tree_ref_fields = ("entry_block",)
+
+    id: int
+    args: list[ParamMIR] = dc_field(default_factory=list)
+    blocks: list[BlockMIR] = dc_field(default_factory=list)
+    entry_block: BlockMIR | None = None
+
+    type: Type
+    is_main: bool = False
 
 
 @dataclass(slots=True, repr=False, kw_only=True)

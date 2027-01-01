@@ -12,7 +12,11 @@ class StmtWalker:
         body = self.lower_suite(node.body)
 
         return FunctionMIR(
-            id=node.node_id, type=self.type_converter(node.type), args=args, body=body
+            id=node.node_id,
+            type=self.type_converter(node.type),
+            args=args,
+            body=body,
+            is_main=node.is_main_func,
         )
 
     def visit_ClassIR(self, node):
