@@ -1,17 +1,13 @@
-from utils import SysArgs
-from .range_analysis import RangeAnalyzer
+from .analyses import AnalyzeWalkers, ISOLATED_ANALYZERS
 from .symbol_visitor import TypeDef
 
 
 class TypeSystem:
-    def __init__(self, symbol_tree, ctx=None, optimization=False, dump_source=False):
+    def __init__(self, symbol_tree, ctx=None, dump_source=False):
         self.symbol_tree = symbol_tree
-        self.ctx = ctx
+        self.ctx = ctx if ctx is not None else {}
         self.dump_source = dump_source
         self.type_def()
-
-        if optimization:
-            self.optimize()
 
         self.dump_type_source()
 
@@ -23,6 +19,13 @@ class TypeSystem:
     def type_def(self):
         self.tdv = TypeDef(self.ctx)
         self.tdv.run(self.symbol_tree)
+        self.analyze()
 
-    def optimize(self):
-        RangeAnalyzer(self.symbol_tree).run()
+    def analyze(self):
+        self.ctx["type_roots"] = self.symbol_tree
+
+        runner = AnalyzeWalkers(self.ctx)
+
+        self.ctx["type_analyze_result"] = runner.run_analyze(
+            [], ISOLATED_ANALYZERS, self.symbol_tree, {}
+        )

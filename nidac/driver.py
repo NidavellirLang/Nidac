@@ -152,7 +152,6 @@ class Nidac:
         TypeSystem(
             self.symbol_tree,
             self.ctx,
-            optimization=SysArgs.optimize,
             dump_source=SysArgs.dump_type_engine,
         )
 

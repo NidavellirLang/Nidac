@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Mapping
 
 if TYPE_CHECKING:
     from .analyses.shared.use_def_keys import DefinitionKey
-    from .analyses.isolated.lifetime_keys import ReservedMemState
+    from .analyses.isolated.lifetime.lifetime_keys import ReservedMemState
 
 
 @dataclass(frozen=True, slots=True, repr=False)

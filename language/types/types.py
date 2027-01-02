@@ -30,7 +30,7 @@ class Numeric(Type):
 class IntType(Numeric):
     __children__ = ()
 
-    bits: int = -1
+    bits: int | None = None
     signed: bool = False
 
 
@@ -38,7 +38,7 @@ class IntType(Numeric):
 class FloatType(Numeric):
     __children__ = ()
 
-    bits: int = dc_field(default=-1)
+    bits: int | None = None
     signed: bool = dc_field(default=False)
 
 

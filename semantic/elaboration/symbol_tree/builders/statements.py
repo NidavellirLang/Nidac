@@ -122,9 +122,9 @@ class StatementBuilder(BaseBuilder):
             # turns a top-level assignment into a global declare.
             # The name must be declared in the current function scope.
             if self.symbol_table.declares_global(name):
-                return self.create(GlobalDeclareSymbol, node, **childs)
+                return self.create(GlobalDeclareSymbol, node, type=node.type, **childs)
 
-        return self.create(DeclareSymbol, node, **childs)
+        return self.create(DeclareSymbol, node, type=node.type, **childs)
 
     @v_args(childs=True)
     def visit_AssignAST(self, node, childs=None):
